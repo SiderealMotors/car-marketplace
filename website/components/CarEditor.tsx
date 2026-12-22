@@ -20,7 +20,7 @@ async function shrink(file: File, max: number): Promise<Blob> {
 }
 
 export function CarEditor({ start, dealer, approved, vin }: { start: Car; dealer: string; approved: boolean; vin?: string }) {
-  const [car, setCar] = useState(start), [state, setState] = useState<'saved' | 'saving' | 'error'>('saved'), [note, setNote] = useState(''), [up, setUp] = useState(''), [busy, setBusy] = useState(false);
+  const [car, setCar] = useState(start), [state, setState] = useState<'saved' | 'saving' | 'error'>('saved'), [note, setNote] = useState(''), [up, setUp] = useState(''), [busy, setBusy] = useState(false), [draggingPhoto, setDraggingPhoto] = useState<string | null>(null), [photoOrderMessage, setPhotoOrderMessage] = useState('');
   const latest = useRef(start), timer = useRef<ReturnType<typeof setTimeout> | null>(null), queue = useRef<Promise<boolean>>(Promise.resolve(true));
   const hidden = car.status === 'hidden';
 
@@ -90,7 +90,20 @@ export function CarEditor({ start, dealer, approved, vin }: { start: Car; dealer
     finally { setUp(''); }
   }
   const photos = car.photos;
-  const move = (i: number, d: number) => { const p = [...photos]; [p[i], p[i + d]] = [p[i + d], p[i]]; put({ photos: p }); };
+  const move = (i: number, d: number) => {
+    const next = i + d, current = latest.current.photos;
+    if (next < 0 || next >= current.length) return;
+    const reordered = [...current]; [reordered[i], reordered[next]] = [reordered[next], reordered[i]];
+    put({ photos: reordered });
+    setPhotoOrderMessage(`Photo moved to position ${next + 1} of ${current.length}.`);
+  };
+  const reorderPhotos = (fromPath: string, toPath: string) => {
+    const current = latest.current.photos, from = current.findIndex(photo => photo.path === fromPath), to = current.findIndex(photo => photo.path === toPath);
+    if (from < 0 || to < 0 || from === to) return;
+    const reordered = [...current], [photo] = reordered.splice(from, 1); reordered.splice(to, 0, photo);
+    put({ photos: reordered });
+    setPhotoOrderMessage(`Photo moved to position ${to + 1} of ${current.length}.`);
+  };
   const drop = (i: number) => { const gone = photos[i].path; put({ photos: photos.filter((_, k) => k !== i), features: car.features.map(f => f.p === gone ? { t: f.t } : f) }); };
 
   // Plain helpers, not components, so typing never loses focus.
@@ -110,7 +123,9 @@ export function CarEditor({ start, dealer, approved, vin }: { start: Car; dealer
             <div className="grid2">{digits('year', 'Year')}{words('make', 'Make', 40)}{words('model', 'Model', 60)}{words('trim', 'Trim', 60)}{digits('km', 'Kilometres')}{words('colour', 'Colour', 30)}{choose('body', 'Body', BODIES)}{choose('drivetrain', 'Drivetrain', DRIVETRAINS)}{choose('fuel', 'Fuel', FUELS)}{choose('transmission', 'Transmission', TRANSMISSIONS)}{digits('seats', 'Seats')}</div></section>
           <section className="card stack"><h2 style={{ fontSize: 22 }}>2. Photos</h2><p className="soft">New photos get an automatic background removal. Upload exterior angles in order around the car; buyers can step through them with the exterior slider. Label cabin shots Interior.</p>
             {photos.length < 40 && <label className="drop"><input type="file" accept="image/*" multiple disabled={!!up} onChange={e => { const el = e.currentTarget; void add(el.files).finally(() => { el.value = ''; }); }} /><strong style={{ fontWeight: 500 }}>{up || 'Add photos'}</strong><span className="soft small">Pick as many as you like, straight from your phone</span></label>}
-            <div className="shots">{photos.map((p, i) => <div key={p.path} className="shot"><img src={photoUrl(p.path, true)} alt={`Photo ${i + 1}`} /><div><label className="photo-category">View<select value={p.view ?? 'exterior'} onChange={e => put({ photos: photos.map((x, k) => k === i ? { ...x, view: e.target.value as 'exterior' | 'interior' } : x) })}><option value="exterior">Exterior angle</option><option value="interior">Interior</option></select></label>{p.studio ? <span className="soft">Background removed</span> : <button type="button" disabled={!!up} onClick={() => void removeBackground(p.path)}>Remove background</button>}<div className="row"><button type="button" disabled={i === 0} aria-label={`Move photo ${i + 1} earlier`} onClick={() => move(i, -1)}>←</button><button type="button" disabled={i === photos.length - 1} aria-label={`Move photo ${i + 1} later`} onClick={() => move(i, 1)}>→</button><button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => drop(i)}>Remove</button></div></div></div>)}</div></section>
+            <p className="soft small">Drag photos to change their order. For keyboard users, focus a photo and press the arrow keys.</p>
+            <div className="shots" role="list" aria-label="Listing photos">{photos.map((p, i) => <div key={p.path} className={`shot${draggingPhoto === p.path ? ' is-dragging' : ''}`} role="listitem" tabIndex={0} aria-label={`Photo ${i + 1}. Drag to reorder, or use the arrow keys.`} draggable={!up} onDragStart={e => { setDraggingPhoto(p.path); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', p.path); }} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const fromPath = e.dataTransfer.getData('text/plain') || draggingPhoto; if (fromPath) reorderPhotos(fromPath, p.path); setDraggingPhoto(null); }} onDragEnd={() => setDraggingPhoto(null)} onKeyDown={e => { if (!['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'].includes(e.key) || (e.target as HTMLElement).closest('select,button,input,textarea')) return; e.preventDefault(); move(i, e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1); }}><img src={photoUrl(p.path, true)} alt={`Photo ${i + 1}`} /><div><label className="photo-category">View<select value={p.view ?? 'exterior'} onChange={e => put({ photos: photos.map((x, k) => k === i ? { ...x, view: e.target.value as 'exterior' | 'interior' } : x) })}><option value="exterior">Exterior angle</option><option value="interior">Interior</option></select></label>{p.studio ? <span className="soft">Background removed</span> : <button type="button" disabled={!!up} onClick={() => void removeBackground(p.path)}>Remove background</button>}<button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => drop(i)}>Remove</button></div></div>)}</div>
+            <p className="sr-only" aria-live="polite">{photoOrderMessage}</p></section>
           <section className="card stack"><h2 style={{ fontSize: 22 }}>3. Price</h2>
             <div className="grid2" style={{ alignItems: 'end' }}>{digits('cash_price', 'Cash price before tax, all your fees in ($)')}{digits('finance_price', 'Lower price with your loan, if you have one ($)')}</div>
             {car.cash_price ? <p className="num">Buyers see {money(car.cash_price)}, or {money(withTax(car.cash_price))} with {site.taxLabel}.</p> : null}
