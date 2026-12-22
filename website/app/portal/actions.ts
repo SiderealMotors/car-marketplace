@@ -63,18 +63,31 @@ export async function saveCar(id: string, c: Car): Promise<Result> {
   const { db, dealer } = await requireDealer();
   const n = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : null, whole = (v: unknown) => { const x = n(v); return x === null ? null : Math.round(x); };
   const t = (v: unknown, max: number) => typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
-  const mine = `${dealer.id}/`;
+  const mine = `${dealer.id}/${id}/`;
   const photos = (Array.isArray(c.photos) ? c.photos : []).filter(p => typeof p?.path === 'string' && p.path.startsWith(mine) && !p.path.includes('..')).slice(0, 40).map(p => ({ path: p.path, studio: !!p.studio }));
   const features = (Array.isArray(c.features) ? c.features : []).filter(x => FEATURES.includes(x?.t)).map(x => ({ t: x.t, ...(photos.some(p => p.path === x.p) ? { p: x.p } : {}) }));
   const url = t(c.history_url, 500);
   if (url && !/^https:\/\//i.test(url)) return { ok: false, message: 'The history report link has to start with https://' };
+  const { data: before, error: readError } = await db.from('cars').select('photos').eq('id', id).eq('dealer_id', dealer.id).maybeSingle();
+  if (readError) return { ok: false, message: say(readError) };
+  if (!before) return { ok: false, message: 'That car isn’t yours to edit.' };
   const { data, error } = await db.from('cars').update({
     year: whole(c.year), make: t(c.make, 40), model: t(c.model, 60), trim: t(c.trim, 60), km: whole(c.km), body: pick(BODIES, c.body ?? undefined), drivetrain: pick(DRIVETRAINS, c.drivetrain ?? undefined), fuel: pick(FUELS, c.fuel ?? undefined), transmission: pick(TRANSMISSIONS, c.transmission ?? undefined),
     colour: t(c.colour, 30), seats: whole(c.seats), cash_price: whole(c.cash_price), finance_price: whole(c.finance_price), finance_apr: n(c.finance_apr), finance_term: whole(c.finance_term), description: t(c.description, 4000) ?? '', history_url: url,
     tires: t(c.tires, 160), brakes: t(c.brakes, 160), battery: t(c.battery, 160), history: t(c.history, 300), photos, features,
   }).eq('id', id).eq('dealer_id', dealer.id).select('id');
   if (error) return { ok: false, message: say(error) };
-  return data.length ? { ok: true, message: 'Saved' } : { ok: false, message: 'That car isn\u2019t yours to edit.' };
+  if (!data.length) return { ok: false, message: 'That car isn\u2019t yours to edit.' };
+  const retained = new Set(photos.map(photo => photo.path));
+  const removed = ((before.photos ?? []) as { path?: unknown }[])
+    .map(photo => photo?.path)
+    .filter((path): path is string => typeof path === 'string' && path.startsWith(mine) && !path.includes('..') && !retained.has(path));
+  if (removed.length) {
+    const paths = removed.flatMap(path => [path, path.replace(/\.(webp|jpg)$/, '_s.$1')]);
+    const { error: storageError } = await db.storage.from('car-photos').remove(paths);
+    if (storageError) console.error('Could not remove unlinked car photos:', storageError.message);
+  }
+  return { ok: true, message: 'Saved' };
 }
 
 export async function setStatus(id: string, status: CarStatus): Promise<Result> {
