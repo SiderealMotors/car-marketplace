@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Foot, Top } from '@/components/Chrome';
-import { liveCars } from '@/lib/cars';
+import { isDemoInventory, liveCars } from '@/lib/cars';
 import { carName, money, num, photoUrl } from '@/lib/format';
 import { total } from '@/lib/search';
 import { site } from '@/lib/site';
@@ -43,6 +43,7 @@ export default async function BrowseCars({ searchParams }: Props) {
   const parsedPrice = Number(single(params.max));
   const maxPrice = Number.isFinite(parsedPrice) && parsedPrice > 0 ? Math.min(parsedPrice, 1_000_000) : null;
   const allCars = await liveCars();
+  const demoInventory = isDemoInventory(allCars);
   const makes = [...new Set(allCars.map(car => car.make).filter((value): value is string => Boolean(value)))].sort((a, b) => a.localeCompare(b));
   const bodies = [...new Set(allCars.map(car => car.body).filter((value): value is string => Boolean(value)))].sort((a, b) => a.localeCompare(b));
   const values = { q: query, make, body, max: single(params.max).slice(0, 12), sort };
@@ -65,6 +66,7 @@ export default async function BrowseCars({ searchParams }: Props) {
           <p className="eyebrow">Plainlot inventory</p>
           <h1>Browse used cars</h1>
           <p className="soft">Compare cash prices with dealer fees included. See the total with {site.taxLabel} before you visit.</p>
+          {demoInventory && <p className="demo-inventory-note" role="status">Sample vehicles are shown for preview only. No dealer has listed these cars.</p>}
         </header>
         <form className="inventory-search-form" action="/cars" method="get">
           <label className="inventory-filter-field">Search<input name="q" type="search" defaultValue={query} placeholder="Make, model, AWD, city…" maxLength={100} /></label>

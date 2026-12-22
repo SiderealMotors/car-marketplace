@@ -25,7 +25,7 @@ function BuyerCarCard({ car, isMatch, reasonText }: { car: Car; isMatch: boolean
   );
 }
 
-export function Search({ cars }: { cars: Car[] }) {
+export function Search({ cars, demoInventory }: { cars: Car[]; demoInventory: boolean }) {
   const { floor, ceil } = useMemo(() => {
     const prices = cars.map(total);
     if (!prices.length) return { floor: 0, ceil: 1000 };
@@ -95,7 +95,7 @@ export function Search({ cars }: { cars: Car[] }) {
       <section className="wrap buyer-results" aria-label="Car search results">
         <div className="buyer-results-heading">
           <div>
-            <p className="eyebrow">Live inventory</p>
+            <p className="eyebrow">{demoInventory ? 'Sample inventory · preview only' : 'Live inventory'}</p>
             <h2>{cars.length ? (good.length ? 'Cars that fit' : 'Closest matches') : 'Your search starts here'}</h2>
           </div>
           {cars.length > 0 && <div className="buyer-results-meta" aria-live="polite">{good.length ? `${good.length} ${good.length === 1 ? 'match' : 'matches'}` : `Showing ${matches.length} closest ${matches.length === 1 ? 'option' : 'options'}`}<span>Sorted by total price</span></div>}

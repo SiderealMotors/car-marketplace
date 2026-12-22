@@ -99,6 +99,7 @@ body{font-family:var(--font),Arial,sans-serif}
 .top nav a:hover{color:var(--pale)}
 .btn{border-radius:7px;background:var(--beam);color:var(--night);border-color:var(--beam);font-weight:600;transition:transform .18s ease,background .18s ease}
 .btn:hover{transform:translateY(-1px);background:#D4E3FF}
+.dark .btn:not(.line){color:var(--night)}
 .btn.line,.dark .btn.line{background:transparent;color:var(--pale);border-color:var(--edge-d)}
 .card,.scroll,.inventory-search-form,.inventory-card,.buyer-car-card,.browse-empty,.buyer-empty-state,.plot,.view{background:var(--panel);color:var(--pale);border-color:var(--line-d)}
 .inventory-page,.buyer-results{color:var(--pale)}
@@ -158,7 +159,8 @@ table{color:var(--pale)}th,td{border-color:var(--line-d)}
 .jobs article,.list>*{border-color:var(--line-d)}
 .stats>div{border-color:var(--beam)}
 footer,footer.dark{border-color:var(--line-d);color:var(--soft-d)}
-.demo{background:var(--beam);color:var(--night)}
+ .demo{background:var(--beam);color:var(--night)}
+.demo-inventory-note{margin-top:10px;padding:10px 14px;border:1px solid var(--line-d);border-radius:7px;color:var(--soft-d);font-size:14px}
 @media(max-width:700px){
   .wrap{padding-inline:20px}
   .buyer-search-content{gap:24px;padding-block:34px 8px}
