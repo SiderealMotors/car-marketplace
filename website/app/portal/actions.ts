@@ -6,6 +6,23 @@ import { BODIES, DRIVETRAINS, FEATURES, FUELS, TRANSMISSIONS, type Car, type Car
 
 export type Result = { ok: boolean; message: string };
 type DbError = { code?: string; message: string };
+
+async function collectUnlinkedPhotos(db: Awaited<ReturnType<typeof userDb>>) {
+  const { data, error } = await db.rpc('claim_car_photo_gc');
+  if (error) { console.error('Could not claim unlinked car photos:', error.message); return; }
+  const objectPaths: string[] = (data ?? []).map((row: { object_path: string }) => row.object_path);
+  if (!objectPaths.length) return;
+
+  const storagePaths = objectPaths.flatMap(path => [path, path.replace(/\.(webp|jpg)$/, '_s.$1')]);
+  const { error: storageError } = await db.storage.from('car-photos').remove(storagePaths);
+  const { error: finishError } = await db.rpc('finish_car_photo_gc', {
+    p_paths: objectPaths,
+    p_deleted: !storageError,
+  });
+  if (storageError) console.error('Could not remove unlinked car photos:', storageError.message);
+  if (finishError) console.error('Could not finish car photo cleanup:', finishError.message);
+}
+
 const say = (e: DbError) => {
   if (e.code === 'P0001') return e.message;
   if (e.code === '23505') return 'That is already in use.';
@@ -75,6 +92,7 @@ export async function saveCar(id: string, c: Car): Promise<Result> {
   }).eq('id', id).eq('dealer_id', dealer.id).select('id');
   if (error) return { ok: false, message: say(error) };
   if (!data.length) return { ok: false, message: 'That car isn\u2019t yours to edit.' };
+  await collectUnlinkedPhotos(db);
   return { ok: true, message: 'Saved' };
 }
 
@@ -90,11 +108,9 @@ export async function setStatus(id: string, status: CarStatus): Promise<Result> 
 
 export async function deleteDraft(id: string) {
   const { db, dealer } = await requireDealer();
-  const { data: car } = await db.from('cars').select('photos').eq('id', id).eq('dealer_id', dealer.id).eq('status', 'draft').is('published_at', null).maybeSingle();
-  if (!car) return;
-  const { data } = await db.from('cars').delete().eq('id', id).eq('dealer_id', dealer.id).select('id');
-  const paths = (car.photos as { path: string }[]).filter(p => p.path.startsWith(`${dealer.id}/`)).flatMap(p => [p.path, p.path.replace(/\.(webp|jpg)$/, '_s.$1')]);
-  if (data?.length && paths.length) await db.storage.from('car-photos').remove(paths);
+  const { data, error } = await db.from('cars').delete().eq('id', id).eq('dealer_id', dealer.id).eq('status', 'draft').is('published_at', null).select('id');
+  if (error) console.error('Could not delete draft:', error.message);
+  if (data?.length) await collectUnlinkedPhotos(db);
   redirect('/portal');
 }
 

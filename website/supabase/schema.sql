@@ -67,6 +67,18 @@ create table public.cars (
 create index cars_live on public.cars (published_at desc) where status = 'live';
 create index cars_dealer_created on public.cars (dealer_id, created_at desc);
 
+create table public.car_photo_gc (
+  object_path text primary key check (object_path ~ '^[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}\.(webp|jpg)$'),
+  dealer_id uuid not null,
+  state text not null default 'queued' check (state in ('queued', 'deleting', 'deleted')),
+  queued_at timestamptz not null default now(),
+  claimed_at timestamptz
+);
+create index car_photo_gc_pending on public.car_photo_gc (dealer_id, queued_at, object_path)
+where state <> 'deleted';
+alter table public.car_photo_gc enable row level security;
+revoke all on public.car_photo_gc from public, anon, authenticated;
+
 create table public.car_views (
   car_id uuid primary key references public.cars(id) on delete cascade,
   n int not null default 0
@@ -185,6 +197,182 @@ begin
 end $$;
 create trigger guard_car before insert or update on public.cars for each row execute function public.guard_car();
 
+create function public.track_car_photo_gc()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_old_photos jsonb := '[]'::jsonb;
+  v_new_photos jsonb := '[]'::jsonb;
+  v_dealer_id uuid;
+  v_car_id uuid;
+  v_state text;
+  item record;
+begin
+  if tg_op = 'UPDATE' and old.photos is not distinct from new.photos then
+    return new;
+  end if;
+
+  if tg_op <> 'INSERT' then
+    v_old_photos := coalesce(old.photos, '[]'::jsonb);
+    v_dealer_id := old.dealer_id;
+    v_car_id := old.id;
+  end if;
+  if tg_op <> 'DELETE' then
+    v_new_photos := coalesce(new.photos, '[]'::jsonb);
+    v_dealer_id := new.dealer_id;
+    v_car_id := new.id;
+  end if;
+
+  for item in
+    select distinct photo_path
+    from (
+      select entry.value ->> 'path' as photo_path
+      from pg_catalog.jsonb_array_elements(v_old_photos) as entry(value)
+      union all
+      select entry.value ->> 'path' as photo_path
+      from pg_catalog.jsonb_array_elements(v_new_photos) as entry(value)
+    ) paths
+    where photo_path is not null
+    order by photo_path
+  loop
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(item.photo_path, 0));
+  end loop;
+
+  if tg_op <> 'DELETE' then
+    for item in
+      select distinct entry.value ->> 'path' as photo_path
+      from pg_catalog.jsonb_array_elements(v_new_photos) as entry(value)
+      where entry.value ->> 'path' is not null
+    loop
+      select q.state into v_state
+      from public.car_photo_gc as q
+      where q.object_path = item.photo_path;
+
+      if v_state in ('deleting', 'deleted') then
+        raise exception 'That photo has already been removed. Upload it again.';
+      end if;
+
+      delete from public.car_photo_gc as q
+      where q.object_path = item.photo_path and q.state = 'queued';
+    end loop;
+  end if;
+
+  if tg_op <> 'INSERT' then
+    for item in
+      select distinct entry.value ->> 'path' as photo_path
+      from pg_catalog.jsonb_array_elements(v_old_photos) as entry(value)
+      where entry.value ->> 'path' is not null
+        and entry.value ->> 'path' ~ '^[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}\.(webp|jpg)$'
+        and entry.value ->> 'path' like v_dealer_id::text || '/' || v_car_id::text || '/%'
+        and not exists (
+          select 1
+          from pg_catalog.jsonb_array_elements(v_new_photos) as current_photo(value)
+          where current_photo.value ->> 'path' = entry.value ->> 'path'
+        )
+    loop
+      insert into public.car_photo_gc (object_path, dealer_id)
+      values (item.photo_path, v_dealer_id)
+      on conflict (object_path) do nothing;
+    end loop;
+  end if;
+
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$function$;
+
+create trigger track_car_photo_gc
+before insert or update or delete on public.cars
+for each row execute function public.track_car_photo_gc();
+
+create function public.claim_car_photo_gc()
+returns table (object_path text)
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_dealer_id uuid := private.my_dealer();
+  v_state text;
+  v_claimed_at timestamptz;
+  item record;
+begin
+  if v_dealer_id is null then
+    raise exception 'A dealership account is required.';
+  end if;
+
+  for item in
+    select q.object_path
+    from public.car_photo_gc as q
+    where q.dealer_id = v_dealer_id
+      and (q.state = 'queued' or (q.state = 'deleting' and q.claimed_at < now() - interval '5 minutes'))
+    order by q.queued_at, q.object_path
+    limit 40
+  loop
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(item.object_path, 0));
+
+    select q.state, q.claimed_at into v_state, v_claimed_at
+    from public.car_photo_gc as q
+    where q.object_path = item.object_path and q.dealer_id = v_dealer_id
+    for update skip locked;
+    if not found then
+      continue;
+    end if;
+    if v_state = 'deleting' and v_claimed_at >= now() - interval '5 minutes' then
+      continue;
+    end if;
+
+    if exists (
+      select 1
+      from public.cars as c
+      cross join lateral pg_catalog.jsonb_array_elements(c.photos) as photo(value)
+      where photo.value ->> 'path' = item.object_path
+    ) then
+      if v_state = 'queued' then
+        delete from public.car_photo_gc as q where q.object_path = item.object_path and q.state = 'queued';
+      end if;
+      continue;
+    end if;
+
+    update public.car_photo_gc as q
+    set state = 'deleting', claimed_at = now()
+    where q.object_path = item.object_path and q.dealer_id = v_dealer_id;
+    return query select item.object_path;
+  end loop;
+end;
+$function$;
+
+create function public.finish_car_photo_gc(p_paths text[], p_deleted boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_dealer_id uuid := private.my_dealer();
+begin
+  if v_dealer_id is null then
+    raise exception 'A dealership account is required.';
+  end if;
+  if coalesce(array_length(p_paths, 1), 0) > 40 then
+    raise exception 'Too many photo paths.';
+  end if;
+
+  update public.car_photo_gc as q
+  set state = case when p_deleted then 'deleted' else 'queued' end,
+      claimed_at = null,
+      queued_at = case when p_deleted then q.queued_at else now() end
+  where q.dealer_id = v_dealer_id
+    and q.object_path = any(coalesce(p_paths, array[]::text[]))
+    and q.state = 'deleting';
+end;
+$function$;
+
 create function public.log_price() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare last int;
@@ -277,7 +465,7 @@ alter table public.price_history enable row level security;
 alter table public.requests enable row level security;
 alter table public.reports enable row level security;
 
-revoke all on public.admins, public.dealers, public.dealer_private, public.cars, public.car_views, public.price_history, public.requests, public.reports from anon, authenticated;
+revoke all on public.admins, public.dealers, public.dealer_private, public.cars, public.car_views, public.price_history, public.requests, public.reports, public.car_photo_gc from anon, authenticated;
 grant select on public.dealers, public.cars, public.price_history to anon, authenticated;
 grant insert, update on public.dealers, public.dealer_private to authenticated;
 grant select on public.dealer_private, public.car_views, public.requests, public.reports, public.admins to authenticated;
@@ -322,7 +510,8 @@ revoke execute on all functions in schema public from public, anon, authenticate
 revoke execute on all functions in schema private from public, anon, authenticated;
 grant execute on function private.is_admin(), private.my_dealer(), private.dealer_approved(uuid), public.add_view(uuid),
   public.request_visit(uuid, text, text, date, text, text), public.report_price(uuid, int, text, text) to anon, authenticated;
-grant execute on function public.my_reports(), public.reply_report(uuid, text) to authenticated;
+grant execute on function public.my_reports(), public.reply_report(uuid, text),
+  public.claim_car_photo_gc(), public.finish_car_photo_gc(text[], boolean) to authenticated;
 
 -- ---------- Photo storage ----------
 
