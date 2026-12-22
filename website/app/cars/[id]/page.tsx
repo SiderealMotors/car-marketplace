@@ -40,7 +40,7 @@ export default async function CarPage({ params }: Props) {
     <>
       {connected && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />}
       <CountView id={car.id} />
-      <Top><Link href="/">Back to search</Link></Top>
+      <Top><Link href="/cars">Browse cars</Link><Link href="/">Search</Link></Top>
       <main>
         <div className="dark">
           <Gallery photos={car.photos} name={name} features={car.features}>

@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'For dealers', description: 'List you
 
 export default function Dealers() {
   return (
-    <><Top><Link href="/">Cars for sale</Link>{connected && <Link href="/login">Log in</Link>}</Top>
+    <><Top><Link href="/cars">Browse cars</Link>{connected && <Link href="/login">Log in</Link>}</Top>
       <main>
         <div className="dark"><div className="wrap page" style={{ gap: 20 }}><h1 style={{ maxWidth: 760 }}>Buyers trust the price, so they show up</h1><p className="soft" style={{ fontSize: 19, maxWidth: 600 }}>Enter a VIN, add photos, set your cash price. Every request to see a car goes straight to you.</p>
           <p>{connected ? <Link className="btn" href="/login?new=1">Create a dealer account</Link> : <span className="soft">Sign-up opens once the database is connected.</span>}</p></div></div>
