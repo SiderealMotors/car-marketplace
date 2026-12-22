@@ -86,3 +86,98 @@ footer{border-top:1px solid var(--line);font-size:14px;color:var(--soft)}footer 
 @media (max-width:820px){.bar>*{border-right:0;border-bottom:1px solid var(--line-d)}.bar>:last-child{border-bottom:0}.view{aspect-ratio:4/3}.arrow{top:auto;bottom:8px;margin:0}.sticky{position:static}.jobs img{width:100%}.jobs .btn{width:100%}.inventory-item{align-items:flex-start}.inventory-actions{flex:1 1 100%;padding-left:132px}.stage.has-lot{aspect-ratio:4/3}}
 @media (max-width:520px){.buyer-points{grid-template-columns:1fr;gap:24px}.inventory-search-form{grid-template-columns:1fr}.inventory-search-form .inventory-filter-field:first-child{grid-column:auto}.inventory-filter-submit{width:100%}.inventory-thumb{width:88px;height:72px}.inventory-actions{padding-left:0}.inventory-actions .inventory-action{flex:1 1 120px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+/* Carbon-and-ice visual system */
+:root{--ink:#F4F7FB;--night:#07090C;--panel:#10141A;--line-d:#252C35;--edge-d:#3B4653;--soft-d:#AAB5C2;--pale:#F4F7FB;--beam:#AFCBFF;--paper:#090C10;--line:#27303A;--edge:#3B4653;--soft:#AAB5C2;--warn:#F0A27F;--hot:#F0A27F}
+html,body{min-height:100%;background:var(--night);color:var(--pale)}
+body{font-family:var(--font),Arial,sans-serif}
+.wrap{max-width:1400px}
+.top{min-height:76px;padding-block:14px;border-bottom:1px solid var(--line-d)}
+.logo{font-size:22px;font-weight:650;letter-spacing:-.045em}
+.top nav{gap:8px 28px}
+.top nav a{color:var(--soft-d);transition:color .18s ease}
+.top nav a:hover{color:var(--pale)}
+.btn{border-radius:7px;background:var(--beam);color:var(--night);border-color:var(--beam);font-weight:600;transition:transform .18s ease,background .18s ease}
+.btn:hover{transform:translateY(-1px);background:#D4E3FF}
+.btn.line,.dark .btn.line{background:transparent;color:var(--pale);border-color:var(--edge-d)}
+.card,.scroll,.inventory-search-form,.inventory-card,.buyer-car-card,.browse-empty,.buyer-empty-state,.plot,.view{background:var(--panel);color:var(--pale);border-color:var(--line-d)}
+.inventory-page,.buyer-results{color:var(--pale)}
+.inventory-intro .soft,.inventory-summary,.inventory-card-meta,.buyer-results-meta,.buyer-car-specs,.buyer-car-cash{color:var(--soft-d)}
+.inventory-search-form{border-radius:10px;padding:20px;margin-bottom:28px}
+.inventory-filter-field,.field{color:var(--soft-d)}
+.inventory-filter-field input,.inventory-filter-field select,.field input,.field select,.field textarea,.feat select,.pick,.shot button{background:var(--night);color:var(--pale);border-color:var(--edge-d);border-radius:7px}
+.inventory-card{border-radius:10px;transition:border-color .18s ease,transform .18s ease}
+.inventory-card:hover,.buyer-car-card:hover{border-color:var(--beam);transform:translateY(-3px)}
+.inventory-card-body{gap:10px;padding:18px}
+.inventory-card-name,.inventory-card-price,.buyer-car-price strong{color:var(--pale)}
+.buyer-search-hero{border-color:var(--line-d);overflow:hidden}
+.buyer-search-content{gap:28px;padding-block:clamp(36px,6vw,70px) 20px}
+.buyer-search-intro{max-width:1020px;gap:12px}
+.buyer-search-intro h1{max-width:980px;font-size:clamp(40px,6vw,72px);letter-spacing:-.065em;line-height:1.02}
+.buyer-search-panel{display:flex;flex-direction:column;gap:24px;padding:0;overflow:hidden;border:1px solid var(--line-d);border-radius:10px;background:#101316}
+.buyer-search-controls{display:grid;grid-template-columns:1.08fr .92fr;min-height:132px}
+.buyer-search-controls-empty{grid-template-columns:1fr}
+.buyer-search-controls-empty .buyer-query-block{border-right:0}
+.buyer-query-block,.buyer-budget{min-width:0;padding:22px 26px}
+.buyer-query-block{border-right:1px solid var(--line-d)}
+.buyer-query-label{margin:0 0 8px;color:var(--soft-d);font-size:15px;font-weight:450;letter-spacing:0;text-transform:none}
+.buyer-query-input{min-height:52px;padding:4px 0;border:0;font-size:clamp(20px,2.5vw,28px);letter-spacing:-.035em}
+.buyer-query-input:focus{outline:0}
+.buyer-query-input::placeholder{color:#8793A1}
+.buyer-query-empty{min-height:52px;padding:4px 0;border:0;font-size:19px}
+.buyer-budget{justify-content:flex-start;gap:12px}
+.buyer-budget>span{align-items:center;color:var(--soft-d);font-size:15px}
+.buyer-budget strong{font-size:18px;font-weight:550;white-space:nowrap}
+.buyer-budget input{height:34px;accent-color:var(--beam)}
+.buyer-needs{padding:0 26px 24px}
+.buyer-needs legend{margin-bottom:10px;color:var(--soft-d);font-size:15px}
+.buyer-need-chips{gap:8px}
+.buyer-need-chips .chip{min-height:42px;padding-inline:16px;border-color:var(--edge-d);border-radius:7px;transition:background .16s ease,border-color .16s ease,color .16s ease}
+.buyer-need-chips .chip:hover{border-color:var(--beam)}
+.buyer-need-chips .chip[aria-pressed=true]{background:var(--beam);border-color:var(--beam);color:var(--night)}
+.buyer-search-hint{padding:0 26px 20px}
+.buyer-vehicle-stage{position:relative;display:flex;align-items:flex-end;min-height:clamp(220px,35vw,400px);overflow:hidden;isolation:isolate}
+.buyer-vehicle-stage:after{position:absolute;z-index:-1;inset:25% 0 0;content:"";background:linear-gradient(180deg,transparent,var(--night) 100%)}
+.buyer-vehicle-stage img{position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%;mask-image:linear-gradient(180deg,#000 72%,transparent 100%)}
+.buyer-stage-caption{display:flex;width:100%;align-items:center;justify-content:space-between;gap:16px;padding:24px 0 20px;color:var(--soft-d);font-size:14px}
+.buyer-stage-caption a{color:var(--pale);text-decoration:none;text-underline-offset:5px}
+.buyer-stage-caption a:hover{text-decoration:underline}
+.buyer-results{padding-top:38px}
+.buyer-results-heading h2{font-size:clamp(26px,3vw,36px);letter-spacing:-.04em}
+.buyer-empty-state{border-radius:10px;padding:28px}
+.buyer-car-card{overflow:hidden;border:1px solid var(--line-d);border-radius:10px;background:var(--panel);color:var(--pale);transition:border-color .18s ease,transform .18s ease}
+.buyer-car-image{background:var(--night)}
+.buyer-car-image img{transition:transform .35s ease}
+.buyer-car-card:hover .buyer-car-image img{transform:scale(1.025)}
+.buyer-car-body{padding:18px}
+.tag{background:var(--panel);color:var(--pale);border:1px solid var(--line-d);border-radius:5px}
+.tag.on,.inventory-filter[aria-pressed=true],.pick[aria-pressed=true]{background:var(--beam);border-color:var(--beam);color:var(--night)}
+.msg{background:#172231;color:var(--pale)}
+.scroll{border-radius:10px}
+table{color:var(--pale)}th,td{border-color:var(--line-d)}
+.jobs article,.list>*{border-color:var(--line-d)}
+.stats>div{border-color:var(--beam)}
+footer,footer.dark{border-color:var(--line-d);color:var(--soft-d)}
+.demo{background:var(--beam);color:var(--night)}
+@media(max-width:700px){
+  .wrap{padding-inline:20px}
+  .buyer-search-content{gap:24px;padding-block:34px 8px}
+  .buyer-search-controls{grid-template-columns:1fr}
+  .buyer-query-block{border-right:0;border-bottom:1px solid var(--line-d)}
+  .buyer-query-block,.buyer-budget{padding:18px 20px}
+  .buyer-needs{padding:0 20px 20px}
+  .buyer-search-panel{gap:18px}
+  .buyer-stage-caption{align-items:flex-start;flex-direction:column;gap:4px;padding-block:18px}
+  .buyer-vehicle-stage{min-height:250px}
+  .buyer-search-intro h1{font-size:clamp(38px,10vw,56px)}
+  .inventory-search-form{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px}
+  .inventory-search-form .inventory-filter-field:first-child{grid-column:1/-1}
+}
+@media(max-width:480px){
+  .top{align-items:flex-start;gap:4px 12px}
+  .top nav{gap:0 16px;font-size:14px}
+  .buyer-need-chips .chip{min-height:40px;padding-inline:12px;font-size:14px}
+  .inventory-search-form{grid-template-columns:1fr}
+  .inventory-search-form .inventory-filter-field:first-child{grid-column:auto}
+}
+@media(prefers-reduced-motion:reduce){.btn,.inventory-card,.buyer-car-card,.buyer-car-image img,.buyer-need-chips .chip{transition:none}}

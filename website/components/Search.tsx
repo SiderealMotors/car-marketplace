@@ -62,28 +62,33 @@ export function Search({ cars }: { cars: Car[] }) {
       <section className="buyer-search-hero dark">
         <div className="wrap buyer-search-content">
           <div className="buyer-search-intro">
-            <p className="eyebrow">Plainlot / car search</p>
-            <h1>What should your next car make easier?</h1>
-            <p className="buyer-search-lede">Tell us what matters in your own words. We’ll bring the right cars together, with the real price up front.</p>
+            <p className="eyebrow">The smarter way to shop</p>
+            <h1>Find the right car. See the real price.</h1>
           </div>
           <div className="buyer-search-panel">
-            <label className="buyer-query-label" htmlFor="car-search-query">What are you looking for?</label>
-            {cars.length ? (
-              <input id="car-search-query" className="buyer-query-input" type="search" value={text} onChange={event => updateQuery(event.target.value)} placeholder="AWD for winter, room for two kids, under $30,000…" enterKeyHint="search" autoComplete="off" maxLength={200} />
-            ) : (
-              <p className="buyer-query-empty">Search opens as soon as the first car is listed.</p>
-            )}
-            {cars.length > 0 && <div className="buyer-search-options">
-              <label className="buyer-budget">
-                <span>Max total with {site.taxLabel}<strong className="num">{limited ? money(limit) : 'No limit'}</strong></span>
+            <div className={`buyer-search-controls${cars.length ? '' : ' buyer-search-controls-empty'}`}>
+              <div className="buyer-query-block">
+                <label className="buyer-query-label" htmlFor="car-search-query">What are you looking for?</label>
+                {cars.length ? (
+                  <input id="car-search-query" className="buyer-query-input" type="search" value={text} onChange={event => updateQuery(event.target.value)} placeholder="Good in snow, under $28k" enterKeyHint="search" autoComplete="off" maxLength={200} />
+                ) : (
+                  <p className="buyer-query-empty">Search opens as soon as the first car is listed.</p>
+                )}
+              </div>
+              {cars.length > 0 && <label className="buyer-budget">
+                <span>Most you’ll pay, {site.taxLabel} in<strong className="num">{limited ? money(limit) : 'No limit'}</strong></span>
                 <input type="range" min={floor} max={ceil} step={step} value={limit} aria-label={`Maximum total price ${limited ? money(limit) : 'no limit'}`} onChange={event => setChosenLimit(Number(event.target.value))} />
-              </label>
-              <fieldset className="buyer-needs">
-                <legend>Priorities</legend>
-                <div className="buyer-need-chips">{NEEDS.map(need => <button key={need.id} type="button" className="chip" aria-pressed={picked.includes(need.id)} onClick={() => setPicked(current => current.includes(need.id) ? current.filter(item => item !== need.id) : [...current, need.id])}>{need.label}</button>)}</div>
-              </fieldset>
-            </div>}
+              </label>}
+            </div>
+            {cars.length > 0 && <fieldset className="buyer-needs">
+              <legend>It has to be good for</legend>
+              <div className="buyer-need-chips">{NEEDS.map(need => <button key={need.id} type="button" className="chip" aria-pressed={picked.includes(need.id)} onClick={() => setPicked(current => current.includes(need.id) ? current.filter(item => item !== need.id) : [...current, need.id])}>{need.label}</button>)}</div>
+            </fieldset>}
             {cars.length > 0 && text.trim().length > 2 && !said.filters.length && !said.needs.length && !said.budget && <p className="buyer-search-hint">Try a make, a price, or what you need the car for.</p>}
+          </div>
+          <div className="buyer-vehicle-stage" aria-label="A closer look at your next car">
+            <img src="/samples/a4.webp" alt="Sleek silver car against a dark studio background" fetchPriority="high" />
+            <div className="buyer-stage-caption"><span>Better decisions start here.</span><Link href="/cars">Explore the inventory <span aria-hidden="true">↗</span></Link></div>
           </div>
         </div>
       </section>
