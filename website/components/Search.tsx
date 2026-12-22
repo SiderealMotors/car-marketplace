@@ -6,76 +6,115 @@ import { carName, money, num, photoUrl } from '@/lib/format';
 import { NEEDS, parse, rank, reason, total, type Need } from '@/lib/search';
 import { site } from '@/lib/site';
 
+function BuyerCarCard({ car, isMatch, reasonText }: { car: Car; isMatch: boolean; reasonText: string }) {
+  const photo = car.photos[0];
+  return (
+    <Link href={`/cars/${car.id}`} className="buyer-car-card">
+      <div className="buyer-car-image">
+        {photo ? <img src={photoUrl(photo.path, true)} alt={carName(car)} loading="lazy" /> : <span>Photos coming soon</span>}
+        <span className="buyer-car-fit">{isMatch ? 'Fits your brief' : 'Closest fit'}</span>
+      </div>
+      <div className="buyer-car-body">
+        <div className="buyer-car-title-row"><h3>{carName(car)}</h3><span className="buyer-car-year">{car.year}</span></div>
+        <p className="buyer-car-specs">{[car.km != null ? `${num(car.km)} km` : null, car.body, car.drivetrain, car.dealers?.city].filter(Boolean).join(' · ')}</p>
+        <p className="buyer-car-reason">{reasonText}</p>
+        <div className="buyer-car-price"><span>Total with {site.taxLabel}</span><strong className="num">{money(total(car))}</strong></div>
+        <p className="buyer-car-cash">{money(car.cash_price ?? 0)} cash · dealer fees included</p>
+      </div>
+    </Link>
+  );
+}
+
 export function Search({ cars }: { cars: Car[] }) {
   const { floor, ceil } = useMemo(() => {
-    const t = cars.map(total);
-    return { floor: Math.floor(Math.min(...t) / 1000) * 1000, ceil: Math.ceil(Math.max(...t) / 1000) * 1000 };
+    const prices = cars.map(total);
+    if (!prices.length) return { floor: 0, ceil: 1000 };
+    const floor = Math.floor(Math.min(...prices) / 1000) * 1000;
+    return { floor, ceil: Math.max(floor + 1000, Math.ceil(Math.max(...prices) / 1000) * 1000) };
   }, [cars]);
   const [text, setText] = useState('');
   const [picked, setPicked] = useState<Need[]>([]);
-  const [limit, setLimit] = useState(ceil);
-  const [sel, setSel] = useState<string | null>(null);
-
+  const [chosenLimit, setChosenLimit] = useState<number | null>(null);
+  const limit = chosenLimit ?? ceil;
   const said = useMemo(() => parse(text, cars), [text, cars]);
-  const { good, near, fits } = rank(cars, picked, limit, said.filters);
-  const list = good.length ? good : near;
-  const top = cars.find(c => c.id === sel) ?? list[0];
-  const first = top.photos[0];
+  const { good, near, fits } = cars.length
+    ? rank(cars, picked, limit, said.filters)
+    : { good: [] as Car[], near: [] as Car[], fits: () => false };
+  const matches = good.length ? good : near;
   const step = Math.max(500, Math.round((ceil - floor) / 60 / 500) * 500);
+  const limited = limit < ceil;
 
-  function type(v: string) {
-    const p = parse(v, cars);
-    setText(v); setSel(null); setPicked(p.needs);
-    setLimit(p.budget ? Math.min(Math.max(p.budget, floor), ceil) : ceil);
+  function updateQuery(value: string) {
+    const parsed = parse(value, cars);
+    setText(value);
+    setPicked(parsed.needs);
+    setChosenLimit(parsed.budget ? Math.min(Math.max(parsed.budget, floor), ceil) : null);
   }
-  const kms = cars.map(c => c.km ?? 0), k0 = Math.min(...kms), k1 = Math.max(...kms), kp = Math.max(5000, (k1 - k0) * 0.12), kl = Math.max(0, k0 - kp), kr = k1 + kp;
-  const pad = Math.max(1000, (ceil - floor) * 0.12), y = (v: number) => ((v - floor + pad) / (ceil - floor + 2 * pad)) * 100;
+
+  function clearSearch() {
+    setText('');
+    setPicked([]);
+    setChosenLimit(null);
+  }
 
   return (
     <>
-      <div className="wrap" style={{ paddingTop: 20 }}>
-        <h1>{site.tagline}</h1>
-        <div className="bar">
-          <label className="ask">What are you looking for?<input type="text" value={text} onChange={e => type(e.target.value)} placeholder="Good in snow, under 28k" enterKeyHint="search" autoComplete="off" maxLength={200} /></label>
-          <label className="most"><span style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>Most you&rsquo;ll pay, {site.taxLabel} in <strong className="num" style={{ fontWeight: 500, fontSize: 16, color: 'var(--pale)' }}>{limit >= ceil ? 'No limit' : money(limit)}</strong></span>
-            <input type="range" min={floor} max={ceil} step={step} value={limit} onChange={e => { const v = Number(e.target.value); setLimit(v + step > ceil ? ceil : v); setSel(null); }} /></label>
-          <fieldset><legend>It has to be good for</legend><div className="chips">
-            {NEEDS.map(n => <button key={n.id} type="button" className="chip" aria-pressed={picked.includes(n.id)} onClick={() => { setPicked(p => p.includes(n.id) ? p.filter(x => x !== n.id) : [...p, n.id]); setSel(null); }}>{n.label}</button>)}
-          </div></fieldset>
-        </div>
-        {text.trim().length > 2 && !said.filters.length && !said.needs.length && !said.budget && <p className="soft small" style={{ marginTop: 12 }}>We didn&rsquo;t catch that. Try a make, a price or what you need it for.</p>}
-        {said.filters.length > 0 && <p className="soft small" style={{ marginTop: 12 }}>Also looking for: {said.filters.map(f => f.label).join(', ')}</p>}
-        <div className={first?.studio ? 'stage' : 'stage has-lot'}>{first && <img key={top.id} className={first.studio ? 'studio fade' : 'lot fade'} src={photoUrl(first.path)} alt={carName(top)} />}</div>
-        <div className="row between end" style={{ paddingTop: 14, gap: '20px 40px' }}>
-          <div className="grow"><h2 style={{ fontSize: 26 }}>{carName(top)}</h2><p className="soft" style={{ marginTop: 6, maxWidth: 480 }} aria-live="polite">{reason(top, picked, limit, limit < ceil)}</p></div>
-          <div className="small"><div className="soft">Cash total with {site.taxLabel}</div><div className="num" style={{ fontSize: 44, lineHeight: 1.08, fontWeight: 500, letterSpacing: '-.04em' }}>{money(total(top))}</div><div className="soft">{money(top.cash_price ?? 0)} plus tax. Licensing extra.</div></div>
-          <Link className="btn" href={`/cars/${top.id}`}>Inspect this car</Link>
-        </div>
-      </div>
-      <div className="wrap results">
-        <section className="stack">
-          <h2 style={{ fontSize: 22 }}>{good.length ? (good.length === 1 ? '1 car fits' : `${good.length} cars fit, cheapest first`) : 'Nothing fits exactly. These come closest'}</h2>
-          <div className="cars">
-            {list.slice(0, 60).map(c => (
-              <Link key={c.id} href={`/cars/${c.id}`} className="car" style={{ textDecoration: 'none' }}>
-                {c.photos[0] && <img src={photoUrl(c.photos[0].path, true)} alt="" loading="lazy" />}
-                <span><span><span style={{ fontWeight: 500 }}>{carName(c)}</span><br /><span className="soft tiny num">{num(c.km ?? 0)} km{c.dealers?.city ? `, ${c.dealers.city}` : ''}</span></span><span className="num" style={{ textAlign: 'right' }}><span style={{ fontSize: 20, fontWeight: 500 }}>{money(total(c))}</span><br /><span className="soft tiny">with {site.taxLabel}</span></span></span>
-              </Link>
-            ))}
+      <section className="buyer-search-hero dark">
+        <div className="wrap buyer-search-content">
+          <div className="buyer-search-intro">
+            <p className="eyebrow">Plainlot / car search</p>
+            <h1>What should your next car make easier?</h1>
+            <p className="buyer-search-lede">Tell us what matters in your own words. We’ll bring the right cars together, with the real price up front.</p>
           </div>
-          {list.length > 60 && <p className="soft">Showing the 60 cheapest. Narrow your search to see the rest.</p>}
-        </section>
-        {cars.length > 2 && <section className="stack">
-          <h2 style={{ fontSize: 22 }}>Price against distance driven</h2>
-          <div className="plot">
-            {limit < ceil && <><div className="limit" style={{ height: `${y(limit)}%` }} /><span className="lbl" style={{ bottom: `${y(limit)}%` }}>Your limit</span></>}
-            {cars.slice(0, 150).map(c => { const x = (((c.km ?? 0) - kl) / (kr - kl)) * 100, on = c.id === top.id; return (
-              <button key={c.id} type="button" className={`dot${fits(c) ? ' fit' : ''}${x > 60 ? ' flip' : ''}`} aria-pressed={on} aria-label={`${carName(c)}, ${money(total(c))}, ${num(c.km ?? 0)} km`} onClick={() => { setSel(c.id); window.scrollTo({ top: 0 }); }} style={{ left: `${x}%`, bottom: `${y(total(c))}%` }}><i />{on && <b>{[c.make, c.model].join(' ')}</b>}</button>); })}
+          <div className="buyer-search-panel">
+            <label className="buyer-query-label" htmlFor="car-search-query">What are you looking for?</label>
+            {cars.length ? (
+              <input id="car-search-query" className="buyer-query-input" type="search" value={text} onChange={event => updateQuery(event.target.value)} placeholder="AWD for winter, room for two kids, under $30,000…" enterKeyHint="search" autoComplete="off" maxLength={200} />
+            ) : (
+              <p className="buyer-query-empty">Search opens as soon as the first car is listed.</p>
+            )}
+            {cars.length > 0 && <div className="buyer-search-options">
+              <label className="buyer-budget">
+                <span>Max total with {site.taxLabel}<strong className="num">{limited ? money(limit) : 'No limit'}</strong></span>
+                <input type="range" min={floor} max={ceil} step={step} value={limit} aria-label={`Maximum total price ${limited ? money(limit) : 'no limit'}`} onChange={event => setChosenLimit(Number(event.target.value))} />
+              </label>
+              <fieldset className="buyer-needs">
+                <legend>Priorities</legend>
+                <div className="buyer-need-chips">{NEEDS.map(need => <button key={need.id} type="button" className="chip" aria-pressed={picked.includes(need.id)} onClick={() => setPicked(current => current.includes(need.id) ? current.filter(item => item !== need.id) : [...current, need.id])}>{need.label}</button>)}</div>
+              </fieldset>
+            </div>}
+            {cars.length > 0 && text.trim().length > 2 && !said.filters.length && !said.needs.length && !said.budget && <p className="buyer-search-hint">Try a make, a price, or what you need the car for.</p>}
           </div>
-          <div className="row between tiny soft num" style={{ marginTop: -8 }}><span>{num(Math.round(kl / 1000) * 1000)} km</span><span>{num(Math.round(kr / 1000) * 1000)} km</span></div>
-          <p className="soft">Lower costs less. Further left has been driven less. Select a point to bring that car up.</p>
-        </section>}
-      </div>
+        </div>
+      </section>
+      <section className="wrap buyer-results" aria-label="Car search results">
+        <div className="buyer-results-heading">
+          <div>
+            <p className="eyebrow">Live inventory</p>
+            <h2>{cars.length ? (good.length ? 'Cars that fit' : 'Closest matches') : 'Your search starts here'}</h2>
+          </div>
+          {cars.length > 0 && <div className="buyer-results-meta" aria-live="polite">{good.length ? `${good.length} ${good.length === 1 ? 'match' : 'matches'}` : `Showing ${matches.length} closest ${matches.length === 1 ? 'option' : 'options'}`}<span>Sorted by total price</span></div>}
+        </div>
+        {cars.length === 0 ? (
+          <div className="buyer-empty-state">
+            <span className="buyer-empty-index">01 / Inventory</span>
+            <h3>No cars listed just yet.</h3>
+            <p>When a dealer publishes a car, it’ll appear here with its full cash price and {site.taxLabel} total. No sample listings, no guesswork.</p>
+            <Link href="/dealers" className="buyer-empty-link">Are you a dealer? List a car <span aria-hidden="true">↗</span></Link>
+          </div>
+        ) : matches.length ? (
+          <div className="buyer-results-grid">
+            {matches.slice(0, 60).map(car => <BuyerCarCard key={car.id} car={car} isMatch={fits(car)} reasonText={reason(car, picked, limit, limited)} />)}
+          </div>
+        ) : (
+          <div className="buyer-empty-state">
+            <span className="buyer-empty-index">Refine / Search</span>
+            <h3>No exact match this time.</h3>
+            <p>Try widening your budget or removing a priority. We’ll keep the closest available cars ready to compare.</p>
+            <button type="button" className="buyer-empty-link" onClick={clearSearch}>Clear search <span aria-hidden="true">↗</span></button>
+          </div>
+        )}
+      </section>
     </>
   );
 }
