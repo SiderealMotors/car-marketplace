@@ -1,4 +1,4 @@
-export type Photo = { path: string; studio?: boolean };
+export type Photo = { path: string; studio?: boolean; view?: 'exterior' | 'interior' };
 export type Feature = { t: string; p?: string };
 export type Dealer = { id: string; name: string; omvic: string; city: string; status: 'pending' | 'approved' | 'suspended' };
 export type CarStatus = 'draft' | 'live' | 'sold' | 'hidden';

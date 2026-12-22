@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { deleteDraft, saveCar, setStatus } from '@/app/portal/actions';
+import { deleteDraft, removeCarPhotoBackground, saveCar, setStatus } from '@/app/portal/actions';
 import { carName, money, photoUrl, withTax } from '@/lib/format';
 import { checks } from '@/lib/rules';
 import { site } from '@/lib/site';
@@ -53,17 +53,41 @@ export function CarEditor({ start, dealer, approved, vin }: { start: Car; dealer
   }
   async function add(files: FileList | null) {
     if (!files?.length) return;
-    const room = 40 - latest.current.photos.length, list = [...files].slice(0, room), store = browserDb().storage.from('car-photos'); let bad = 0;
+    const room = 40 - latest.current.photos.length, list = [...files].slice(0, room), store = browserDb().storage.from('car-photos'); let bad = 0, backgroundErrors = 0;
     for (const [k, f] of list.entries()) {
       setUp(`Adding photo ${k + 1} of ${list.length}`);
       const uploaded: string[] = [];
       try {
-        const [big, small] = [await shrink(f, 1920), await shrink(f, 480)], ext = big.type === 'image/webp' ? 'webp' : 'jpg', base = `${dealer}/${car.id}/${crypto.randomUUID()}`;
-        for (const [p, b] of [[`${base}.${ext}`, big], [`${base}_s.${ext}`, small]] as const) { const { error } = await store.upload(p, b, { contentType: b.type, cacheControl: '31536000' }); if (error) throw error; uploaded.push(p); }
-        put({ photos: [...latest.current.photos, { path: `${base}.${ext}` }] });
-      } catch { if (uploaded.length) await store.remove(uploaded); bad++; }
+        const [big, small] = [await shrink(f, 1920), await shrink(f, 480)], ext = big.type === 'image/webp' ? 'webp' : 'jpg', base = `${dealer}/${car.id}/${crypto.randomUUID()}`, path = `${base}.${ext}`;
+        for (const [p, b] of [[path, big], [`${base}_s.${ext}`, small]] as const) { const { error } = await store.upload(p, b, { contentType: b.type, cacheControl: '31536000' }); if (error) throw error; uploaded.push(p); }
+        put({ photos: [...latest.current.photos, { path, view: 'exterior' }] });
+        if (!await flush()) { backgroundErrors++; continue; }
+        setUp(`Removing background ${k + 1} of ${list.length}`);
+        try {
+          const result = await removeCarPhotoBackground(car.id, path);
+          if (result.ok && result.photoPath) {
+            put({ photos: latest.current.photos.map(photo => photo.path === path ? { ...photo, path: result.photoPath!, studio: true } : photo), features: latest.current.features.map(feature => feature.p === path ? { ...feature, p: result.photoPath! } : feature) });
+          } else backgroundErrors++;
+        } catch { backgroundErrors++; }
+      } catch {
+        if (uploaded.length) await store.remove(uploaded);
+        bad++;
+      }
     }
-    setUp(''); if (bad) setNote(`${bad} photo${bad > 1 ? 's' : ''} couldn\u2019t be added. Use JPG or PNG files.`);
+    setUp('');
+    if (bad || backgroundErrors) setNote(`${bad ? `${bad} photo${bad > 1 ? 's' : ''} couldn’t be added. ` : ''}${backgroundErrors ? `Background removal didn’t finish for ${backgroundErrors} photo${backgroundErrors > 1 ? 's' : ''}; those originals are still available.` : ''}`);
+  }
+
+  async function removeBackground(path: string) {
+    setUp('Removing background'); setNote('');
+    try {
+      if (!await flush()) { setNote('Save your latest changes before processing this photo.'); return; }
+      const result = await removeCarPhotoBackground(car.id, path);
+      if (result.ok && result.photoPath) {
+        put({ photos: latest.current.photos.map(photo => photo.path === path ? { ...photo, path: result.photoPath!, studio: true } : photo), features: latest.current.features.map(feature => feature.p === path ? { ...feature, p: result.photoPath! } : feature) });
+      } else setNote(result.message);
+    } catch { setNote('Background removal didn’t finish. The photo is still available.'); }
+    finally { setUp(''); }
   }
   const photos = car.photos;
   const move = (i: number, d: number) => { const p = [...photos]; [p[i], p[i + d]] = [p[i + d], p[i]]; put({ photos: p }); };
@@ -84,9 +108,9 @@ export function CarEditor({ start, dealer, approved, vin }: { start: Car; dealer
         <div style={{ gap: 28 }}>
           <section className="card stack"><h2 style={{ fontSize: 22 }}>1. The car</h2>
             <div className="grid2">{digits('year', 'Year')}{words('make', 'Make', 40)}{words('model', 'Model', 60)}{words('trim', 'Trim', 60)}{digits('km', 'Kilometres')}{words('colour', 'Colour', 30)}{choose('body', 'Body', BODIES)}{choose('drivetrain', 'Drivetrain', DRIVETRAINS)}{choose('fuel', 'Fuel', FUELS)}{choose('transmission', 'Transmission', TRANSMISSIONS)}{digits('seats', 'Seats')}</div></section>
-          <section className="card stack"><h2 style={{ fontSize: 22 }}>2. Photos</h2><p className="soft">The first one is what buyers see in search. Start with the front corner, then each side, the back, inside, and the odometer.</p>
+          <section className="card stack"><h2 style={{ fontSize: 22 }}>2. Photos</h2><p className="soft">New photos get an automatic background removal. Upload exterior angles in order around the car; buyers can step through them with the exterior slider. Label cabin shots Interior.</p>
             {photos.length < 40 && <label className="drop"><input type="file" accept="image/*" multiple disabled={!!up} onChange={e => { const el = e.currentTarget; void add(el.files).finally(() => { el.value = ''; }); }} /><strong style={{ fontWeight: 500 }}>{up || 'Add photos'}</strong><span className="soft small">Pick as many as you like, straight from your phone</span></label>}
-            <div className="shots">{photos.map((p, i) => <div key={p.path} className="shot"><img src={photoUrl(p.path, true)} alt={`Photo ${i + 1}`} /><div><label><input type="checkbox" checked={!!p.studio} onChange={e => put({ photos: photos.map((x, k) => k === i ? { ...x, studio: e.target.checked } : x) })} />Background replaced</label><div className="row"><button type="button" disabled={i === 0} aria-label={`Move photo ${i + 1} earlier`} onClick={() => move(i, -1)}>←</button><button type="button" disabled={i === photos.length - 1} aria-label={`Move photo ${i + 1} later`} onClick={() => move(i, 1)}>→</button><button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => drop(i)}>Remove</button></div></div></div>)}</div></section>
+            <div className="shots">{photos.map((p, i) => <div key={p.path} className="shot"><img src={photoUrl(p.path, true)} alt={`Photo ${i + 1}`} /><div><label className="photo-category">View<select value={p.view ?? 'exterior'} onChange={e => put({ photos: photos.map((x, k) => k === i ? { ...x, view: e.target.value as 'exterior' | 'interior' } : x) })}><option value="exterior">Exterior angle</option><option value="interior">Interior</option></select></label>{p.studio ? <span className="soft">Background removed</span> : <button type="button" disabled={!!up} onClick={() => void removeBackground(p.path)}>Remove background</button>}<div className="row"><button type="button" disabled={i === 0} aria-label={`Move photo ${i + 1} earlier`} onClick={() => move(i, -1)}>←</button><button type="button" disabled={i === photos.length - 1} aria-label={`Move photo ${i + 1} later`} onClick={() => move(i, 1)}>→</button><button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => drop(i)}>Remove</button></div></div></div>)}</div></section>
           <section className="card stack"><h2 style={{ fontSize: 22 }}>3. Price</h2>
             <div className="grid2" style={{ alignItems: 'end' }}>{digits('cash_price', 'Cash price before tax, all your fees in ($)')}{digits('finance_price', 'Lower price with your loan, if you have one ($)')}</div>
             {car.cash_price ? <p className="num">Buyers see {money(car.cash_price)}, or {money(withTax(car.cash_price))} with {site.taxLabel}.</p> : null}
