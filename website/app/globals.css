@@ -1,4 +1,4 @@
-:root{--ink:#0C0E10;--night:#08090A;--panel:#111417;--line-d:#2A3036;--edge-d:#3A424A;--soft-d:#B4BCC3;--pale:#F2F4F5;--beam:#A9CBFF;--paper:#F6F7F8;--line:#DCE1E4;--edge:#C9D0D5;--soft:#4F5962;--warn:#A93411;--hot:#C8401A}
+:root{--ink:#0C0E10;--night:#08090A;--panel:#111417;--line-d:#2A3036;--edge-d:#3A424A;--soft-d:#B4BCC3;--pale:#F2F4F5;--beam:#A9CBFF;--paper:#F6F7F8;--line:#DCE1E4;--edge:#C9D0D5;--soft:#4F5962;--warn:#A93411;--hot:#C8401A;--condition-yellow:#805B00;--condition-green:#176B45;--condition-green-dark:#176B45;--condition-muted:#4F5962}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
 body{margin:0;font-family:var(--font),Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased}
@@ -88,7 +88,7 @@ footer{border-top:1px solid var(--line);font-size:14px;color:var(--soft)}footer 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 
 /* Carbon-and-ice visual system */
-:root{--ink:#F4F7FB;--night:#07090C;--panel:#10141A;--line-d:#252C35;--edge-d:#3B4653;--soft-d:#AAB5C2;--pale:#F4F7FB;--beam:#AFCBFF;--paper:#090C10;--line:#27303A;--edge:#3B4653;--soft:#AAB5C2;--warn:#F0A27F;--hot:#F0A27F}
+:root{--ink:#F4F7FB;--night:#07090C;--panel:#10141A;--line-d:#252C35;--edge-d:#3B4653;--soft-d:#AAB5C2;--pale:#F4F7FB;--beam:#AFCBFF;--paper:#090C10;--line:#27303A;--edge:#3B4653;--soft:#AAB5C2;--warn:#F0A27F;--hot:#F0A27F;--condition-yellow:#F4C85B;--condition-green:#65C98D}
 html,body{min-height:100%;background:var(--night);color:var(--pale)}
 body{font-family:var(--font),Arial,sans-serif}
 .wrap{max-width:1400px}
@@ -183,3 +183,6 @@ footer,footer.dark{border-color:var(--line-d);color:var(--soft-d)}
   .inventory-search-form .inventory-filter-field:first-child{grid-column:auto}
 }
 @media(prefers-reduced-motion:reduce){.btn,.inventory-card,.buyer-car-card,.buyer-car-image img,.buyer-need-chips .chip{transition:none}}
+
+.condition-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.condition-option{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:112px;padding:16px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--night);text-align:left}.condition-option[aria-pressed=true]{border-color:var(--night);box-shadow:inset 0 0 0 1px var(--night)}.condition-option>span:first-child{font-weight:500}.condition-option .soft{color:var(--condition-muted)}.condition-option strong{font-size:22px;font-weight:500}.condition-list{display:flex;flex-direction:column;border-top:1px solid var(--line)}.condition-item{display:flex;flex-direction:column;gap:6px;padding:14px 0;border-bottom:1px solid var(--line)}.condition-item-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}.condition-grade{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--soft)}.condition-grade i{width:12px;height:12px;border-radius:50%;background:var(--edge)}.grade-red{color:var(--warn)}.grade-red i{background:var(--warn)}.grade-yellow{color:var(--condition-yellow)}.grade-yellow i{background:var(--condition-yellow)}.grade-green{color:var(--condition-green)}.grade-green i{background:var(--condition-green)}.dark .grade-yellow{color:#F4C85B}.dark .grade-yellow i{background:#F4C85B}.dark .grade-green{color:#65C98D}.dark .grade-green i{background:#65C98D}.safety-note{padding:12px 14px;border-radius:6px;background:#E8F2EC;color:var(--condition-green-dark);font-weight:500}.condition-editor-list{gap:12px}.condition-editor-row{display:grid;grid-template-columns:1.4fr 1fr 1fr;align-items:end;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}.safety-editor{display:flex;flex-direction:column;gap:14px;padding:18px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}.safety-editor .row{align-items:center}.safety-editor .row>div{flex:1 1 240px}.safety-editor .btn{flex:none}
+@media(max-width:700px){.condition-options{grid-template-columns:1fr}.condition-editor-row{grid-template-columns:1fr}}

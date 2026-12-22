@@ -2,12 +2,16 @@ export type Photo = { path: string; studio?: boolean; view?: 'exterior' | 'inter
 export type Feature = { t: string; p?: string };
 export type Dealer = { id: string; name: string; omvic: string; city: string; status: 'pending' | 'approved' | 'suspended' };
 export type CarStatus = 'draft' | 'live' | 'sold' | 'hidden';
+export type ConditionGrade = 'red' | 'yellow' | 'green';
 export type Car = {
   id: string; dealer_id: string; status: CarStatus; vin: string | null;
   year: number | null; make: string | null; model: string | null; trim: string | null; km: number | null;
   body: string | null; drivetrain: string | null; fuel: string | null; transmission: string | null; colour: string | null; seats: number | null;
   cash_price: number | null; finance_price: number | null; finance_apr: number | null; finance_term: number | null;
   description: string; history_url: string | null; tires: string | null; brakes: string | null; battery: string | null; history: string | null;
+  safety_fee: number | null; safety_included: boolean;
+  tires_status: ConditionGrade | null; brakes_status: ConditionGrade | null; battery_status: ConditionGrade | null;
+  tires_cost: number | null; brakes_cost: number | null; battery_cost: number | null;
   features: Feature[]; photos: Photo[]; published_at: string | null; sold_at: string | null; created_at: string;
   dealers?: Pick<Dealer, 'name' | 'omvic' | 'city'> | null;
 };

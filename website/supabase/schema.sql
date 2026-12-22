@@ -57,6 +57,14 @@ create table public.cars (
   brakes text check (char_length(brakes) <= 160),
   battery text check (char_length(battery) <= 160),
   history text check (char_length(history) <= 300),
+  safety_fee int check (safety_fee between 0 and 500000),
+  safety_included boolean not null default false,
+  tires_status text check (tires_status in ('red','yellow','green')),
+  brakes_status text check (brakes_status in ('red','yellow','green')),
+  battery_status text check (battery_status in ('red','yellow','green')),
+  tires_cost int check (tires_cost between 0 and 500000),
+  brakes_cost int check (brakes_cost between 0 and 500000),
+  battery_cost int check (battery_cost between 0 and 500000),
   features jsonb not null default '[]' check (jsonb_typeof(features) = 'array' and jsonb_array_length(features) <= 30),
   photos jsonb not null default '[]' check (jsonb_typeof(photos) = 'array' and jsonb_array_length(photos) <= 40),
   published_at timestamptz,
@@ -182,10 +190,7 @@ begin
       raise exception 'Fill in the year, make, model, kilometres, body, drivetrain and fuel.';
     end if;
     if jsonb_array_length(new.photos) = 0 then raise exception 'Add at least one photo.'; end if;
-    if new.finance_price is not null then
-      if new.finance_price >= new.cash_price then raise exception 'The finance price has to be lower than the cash price. Otherwise leave it empty.'; end if;
-      if new.finance_apr is null or new.finance_term is null then raise exception 'Add the interest rate and loan length that go with the finance price.'; end if;
-    end if;
+    if new.finance_price is not null and new.finance_price >= new.cash_price then raise exception 'The finance price has to be lower than the cash price. Otherwise leave it empty.'; end if;
     if new.description ~* '(finance (customers|clients|buyers|price|only)|financing only|cash (price|buyers?|customers?)[^.]{0,20}(extra|more|higher)|cash extra|admin(istration)? fee|(plus|\+) *(all )?(dealer |other )?fees)' then
       raise exception 'Take price conditions out of the description. They belong in the price boxes.';
     end if;

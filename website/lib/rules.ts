@@ -14,7 +14,7 @@ export function checks(c: Car): Check[] {
   ];
   if (c.finance_price) {
     const lower = !!c.cash_price && c.finance_price < c.cash_price;
-    list.push({ ok: lower && c.finance_apr !== null && !!c.finance_term, text: !lower ? 'The finance price has to be lower than the cash price. Otherwise leave it empty.' : c.finance_apr === null || !c.finance_term ? 'Add the interest rate and loan length for the finance price.' : 'Finance price shows beside the cash price.' });
+    list.push({ ok: lower, text: !lower ? 'The finance price has to be lower than the cash price. Otherwise leave it empty.' : 'Finance price shows beside the cash price. APR and loan length are optional.' });
   }
   if (hit) list.push({ ok: false, text: `Take \u201c${hit[0]}\u201d out of the description. Price conditions belong in the price boxes.` });
   return list;

@@ -48,6 +48,7 @@ export async function join(_: Result | null, f: FormData): Promise<Result> {
 }
 
 const pick = (list: string[], v: string | undefined) => list.find(x => x.toLowerCase() === v?.toLowerCase()) ?? null;
+const grade = (v: unknown): Car['tires_status'] => v === 'red' || v === 'yellow' || v === 'green' ? v : null;
 // Looks the VIN up in the free US government decoder, which also covers cars sold in Canada.
 async function decode(vin: string): Promise<Partial<Car>> {
   try {
@@ -150,6 +151,7 @@ export async function removeCarPhotoBackground(id: string, path: string): Promis
 export async function saveCar(id: string, c: Car): Promise<Result> {
   const { db, dealer } = await requireDealer();
   const n = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : null, whole = (v: unknown) => { const x = n(v); return x === null ? null : Math.round(x); };
+  const amount = (v: unknown) => { const x = whole(v); return x !== null && x >= 0 && x <= 500000 ? x : null; };
   const t = (v: unknown, max: number) => typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
   const mine = `${dealer.id}/${id}/`;
   const photos = (Array.isArray(c.photos) ? c.photos : []).filter(p => typeof p?.path === 'string' && p.path.startsWith(mine) && !p.path.includes('..')).slice(0, 40).map(p => ({ path: p.path, studio: !!p.studio, view: p.view === 'interior' ? 'interior' as const : 'exterior' as const }));
@@ -159,7 +161,10 @@ export async function saveCar(id: string, c: Car): Promise<Result> {
   const { data, error } = await db.from('cars').update({
     year: whole(c.year), make: t(c.make, 40), model: t(c.model, 60), trim: t(c.trim, 60), km: whole(c.km), body: pick(BODIES, c.body ?? undefined), drivetrain: pick(DRIVETRAINS, c.drivetrain ?? undefined), fuel: pick(FUELS, c.fuel ?? undefined), transmission: pick(TRANSMISSIONS, c.transmission ?? undefined),
     colour: t(c.colour, 30), seats: whole(c.seats), cash_price: whole(c.cash_price), finance_price: whole(c.finance_price), finance_apr: n(c.finance_apr), finance_term: whole(c.finance_term), description: t(c.description, 4000) ?? '', history_url: url,
-    tires: t(c.tires, 160), brakes: t(c.brakes, 160), battery: t(c.battery, 160), history: t(c.history, 300), photos, features,
+    tires: t(c.tires, 160), brakes: t(c.brakes, 160), battery: t(c.battery, 160), history: t(c.history, 300),
+    safety_fee: amount(c.safety_fee), safety_included: c.safety_included === true,
+    tires_status: grade(c.tires_status), brakes_status: grade(c.brakes_status), battery_status: grade(c.battery_status),
+    tires_cost: amount(c.tires_cost), brakes_cost: amount(c.brakes_cost), battery_cost: amount(c.battery_cost), photos, features,
   }).eq('id', id).eq('dealer_id', dealer.id).select('id');
   if (error) return { ok: false, message: say(error) };
   if (!data.length) return { ok: false, message: 'That car isn\u2019t yours to edit.' };
