@@ -1,0 +1,317 @@
+-- Plainlot database. Paste this whole file into Supabase > SQL Editor and press Run.
+-- Safe to run once on a new project.
+
+create extension if not exists pgcrypto;
+
+-- ---------- Tables ----------
+
+create table public.admins (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+
+create table public.dealers (
+  id uuid primary key default gen_random_uuid(),
+  owner uuid not null unique references auth.users(id) on delete cascade,
+  name text not null check (char_length(name) between 2 and 80),
+  omvic text not null check (char_length(omvic) between 4 and 20),
+  city text not null check (char_length(city) between 2 and 60),
+  status text not null default 'pending' check (status in ('pending','approved','suspended')),
+  created_at timestamptz not null default now()
+);
+
+-- Kept apart from dealers so the public can never read it.
+create table public.dealer_private (
+  dealer_id uuid primary key references public.dealers(id) on delete cascade,
+  phone text not null check (char_length(phone) between 7 and 30),
+  email text not null check (email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' and char_length(email) <= 200)
+);
+
+create table public.cars (
+  id uuid primary key default gen_random_uuid(),
+  dealer_id uuid not null references public.dealers(id) on delete cascade,
+  status text not null default 'draft' check (status in ('draft','live','sold','hidden')),
+  vin text check (vin is null or vin ~ '^[A-HJ-NPR-Z0-9]{17}$'),
+  year int check (year between 1950 and 2100),
+  make text check (char_length(make) <= 40),
+  model text check (char_length(model) <= 60),
+  trim text check (char_length(trim) <= 60),
+  km int check (km between 0 and 2000000),
+  body text check (body in ('SUV','Sedan','Hatchback','Truck','Van','Wagon','Coupe','Convertible')),
+  drivetrain text check (drivetrain in ('AWD','FWD','RWD','4WD')),
+  fuel text check (fuel in ('Gas','Diesel','Hybrid','Plug-in hybrid','Electric')),
+  transmission text check (transmission in ('Automatic','Manual')),
+  colour text check (char_length(colour) <= 30),
+  seats int check (seats between 1 and 15),
+  cash_price int check (cash_price between 1 and 5000000),
+  finance_price int check (finance_price between 1 and 5000000),
+  finance_apr numeric(5,2) check (finance_apr between 0 and 60),
+  finance_term int check (finance_term between 6 and 120),
+  description text not null default '' check (char_length(description) <= 4000),
+  history_url text check (history_url is null or (history_url ~ '^https://' and char_length(history_url) <= 500)),
+  tires text check (char_length(tires) <= 160),
+  brakes text check (char_length(brakes) <= 160),
+  battery text check (char_length(battery) <= 160),
+  history text check (char_length(history) <= 300),
+  features jsonb not null default '[]' check (jsonb_typeof(features) = 'array' and jsonb_array_length(features) <= 30),
+  photos jsonb not null default '[]' check (jsonb_typeof(photos) = 'array' and jsonb_array_length(photos) <= 40),
+  published_at timestamptz,
+  sold_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index cars_live on public.cars (published_at desc) where status = 'live';
+create index cars_dealer on public.cars (dealer_id);
+
+create table public.car_views (
+  car_id uuid primary key references public.cars(id) on delete cascade,
+  n int not null default 0
+);
+
+create table public.price_history (
+  id bigint generated always as identity primary key,
+  car_id uuid not null references public.cars(id) on delete cascade,
+  price int not null,
+  at timestamptz not null default now()
+);
+create index price_history_car on public.price_history (car_id, at);
+
+create table public.requests (
+  id uuid primary key default gen_random_uuid(),
+  car_id uuid not null references public.cars(id) on delete cascade,
+  dealer_id uuid not null references public.dealers(id) on delete cascade,
+  name text not null,
+  contact text not null,
+  day date not null,
+  part text not null check (part in ('Morning','Afternoon','Evening')),
+  message text not null default '',
+  status text not null default 'new' check (status in ('new','confirmed','declined')),
+  created_at timestamptz not null default now()
+);
+create index requests_dealer on public.requests (dealer_id, created_at desc);
+
+create table public.reports (
+  id uuid primary key default gen_random_uuid(),
+  car_id uuid not null references public.cars(id) on delete cascade,
+  advertised int not null,
+  quoted int not null,
+  note text not null default '',
+  contact text not null,
+  status text not null default 'open' check (status in ('open','asked','closed')),
+  dealer_reply text,
+  created_at timestamptz not null default now()
+);
+
+-- ---------- Helpers ----------
+
+create function public.is_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.admins where user_id = auth.uid())
+$$;
+
+create function public.my_dealer() returns uuid
+language sql stable security definer set search_path = '' as $$
+  select id from public.dealers where owner = auth.uid()
+$$;
+
+create function public.dealer_approved(d uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.dealers where id = d and status = 'approved')
+$$;
+
+-- ---------- Rules that hold no matter what the website sends ----------
+
+create function public.guard_dealer() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or public.is_admin() then return new; end if;
+  if tg_op = 'INSERT' then
+    new.status := 'pending';
+  else
+    if new.owner is distinct from old.owner or new.id is distinct from old.id then raise exception 'That can''t be changed.'; end if;
+    new.status := old.status;
+    if old.status <> 'pending' and (new.name is distinct from old.name or new.omvic is distinct from old.omvic) then
+      raise exception 'Your business name and registration number are locked after approval. Contact us to change them.';
+    end if;
+  end if;
+  return new;
+end $$;
+create trigger guard_dealer before insert or update on public.dealers for each row execute function public.guard_dealer();
+
+create function public.guard_car() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare person boolean := auth.uid() is not null and not public.is_admin();
+begin
+  new.updated_at := now();
+  if tg_op = 'UPDATE' and person then
+    if new.dealer_id is distinct from old.dealer_id then raise exception 'That can''t be changed.'; end if;
+    if old.status = 'hidden' and new.status <> 'hidden' then raise exception 'This listing was hidden after a price report. Reply to the report first.'; end if;
+    new.published_at := old.published_at;
+    new.sold_at := old.sold_at;
+  end if;
+  if person and new.status = 'hidden' and (tg_op = 'INSERT' or old.status <> 'hidden') then raise exception 'That can''t be changed.'; end if;
+  if tg_op = 'INSERT' and person then new.published_at := null; new.sold_at := null; end if;
+
+  if new.finance_price is null then
+    new.finance_apr := null; new.finance_term := null;
+  end if;
+
+  if new.status = 'live' then
+    if not public.dealer_approved(new.dealer_id) then raise exception 'Your dealership has to be approved before a car can go live.'; end if;
+    if new.cash_price is null then raise exception 'Add a cash price. A car can''t go live without one.'; end if;
+    if new.year is null or coalesce(new.make,'') = '' or coalesce(new.model,'') = '' or new.km is null or new.body is null or new.drivetrain is null or new.fuel is null then
+      raise exception 'Fill in the year, make, model, kilometres, body, drivetrain and fuel.';
+    end if;
+    if jsonb_array_length(new.photos) = 0 then raise exception 'Add at least one photo.'; end if;
+    if new.finance_price is not null then
+      if new.finance_price >= new.cash_price then raise exception 'The finance price has to be lower than the cash price. Otherwise leave it empty.'; end if;
+      if new.finance_apr is null or new.finance_term is null then raise exception 'Add the interest rate and loan length that go with the finance price.'; end if;
+    end if;
+    if new.description ~* '(finance (customers|clients|buyers|price|only)|financing only|cash (price|buyers?|customers?)[^.]{0,20}(extra|more|higher)|cash extra|admin(istration)? fee|(plus|\+) *(all )?(dealer |other )?fees)' then
+      raise exception 'Take price conditions out of the description. They belong in the price boxes.';
+    end if;
+    if new.published_at is null then new.published_at := now(); end if;
+  end if;
+  if new.status = 'sold' and new.sold_at is null then new.sold_at := now(); end if;
+  if new.status in ('live','draft') then new.sold_at := null; end if;
+  return new;
+end $$;
+create trigger guard_car before insert or update on public.cars for each row execute function public.guard_car();
+
+create function public.log_price() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare last int;
+begin
+  if new.status = 'live' and new.cash_price is not null then
+    select price into last from public.price_history where car_id = new.id order by at desc, id desc limit 1;
+    if last is distinct from new.cash_price then
+      insert into public.price_history (car_id, price) values (new.id, new.cash_price);
+    end if;
+  end if;
+  return null;
+end $$;
+create trigger log_price after insert or update on public.cars for each row execute function public.log_price();
+
+-- ---------- What the public website may do ----------
+
+create function public.add_view(car uuid) returns void
+language sql security definer set search_path = '' as $$
+  insert into public.car_views (car_id, n)
+  select id, 1 from public.cars where id = car and status = 'live'
+  on conflict (car_id) do update set n = public.car_views.n + 1
+$$;
+
+create function public.request_visit(car uuid, name text, contact text, day date, part text, message text default '') returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare c public.cars; rid uuid; today date := (now() at time zone 'America/Toronto')::date;
+begin
+  select * into c from public.cars where id = car and status = 'live';
+  if c.id is null or not public.dealer_approved(c.dealer_id) then raise exception 'This car is no longer listed.'; end if;
+  name := btrim(coalesce(name,'')); contact := btrim(coalesce(contact,'')); message := btrim(coalesce(message,''));
+  if char_length(name) not between 1 and 80 then raise exception 'Add your name.'; end if;
+  if char_length(contact) > 120 or not (contact ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or char_length(regexp_replace(contact,'\D','','g')) between 10 and 15) then
+    raise exception 'Add a phone number or an email so the dealer can confirm.'; end if;
+  if day is null or day < today or day > today + 30 then raise exception 'Pick a day in the next 30 days.'; end if;
+  if part is null or part not in ('Morning','Afternoon','Evening') then raise exception 'Pick a time of day.'; end if;
+  if char_length(message) > 500 then raise exception 'Keep the message under 500 characters.'; end if;
+  if (select count(*) from public.requests r where lower(r.contact) = lower(request_visit.contact) and r.created_at > now() - interval '1 day') >= 5
+    or (select count(*) from public.requests r where r.car_id = car and r.created_at > now() - interval '1 hour') >= 20 then
+    raise exception 'Too many requests. Please try again later.'; end if;
+  insert into public.requests (car_id, dealer_id, name, contact, day, part, message)
+    values (car, c.dealer_id, name, contact, day, part, message) returning id into rid;
+  return rid;
+end $$;
+
+create function public.report_price(car uuid, quoted int, contact text, note text default '') returns void
+language plpgsql security definer set search_path = '' as $$
+declare c public.cars;
+begin
+  select * into c from public.cars where id = car and status = 'live';
+  if c.id is null then raise exception 'This car is no longer listed.'; end if;
+  contact := btrim(coalesce(contact,'')); note := btrim(coalesce(note,''));
+  if quoted is null or quoted not between 1 and 5000000 then raise exception 'Add the price you were quoted.'; end if;
+  if char_length(contact) not between 5 and 120 then raise exception 'Add a phone number or an email so we can follow up.'; end if;
+  if char_length(note) > 1000 then raise exception 'Keep the note under 1,000 characters.'; end if;
+  if (select count(*) from public.reports r where lower(r.contact) = lower(report_price.contact) and r.created_at > now() - interval '1 day') >= 5
+    or (select count(*) from public.reports r where r.car_id = car and r.created_at > now() - interval '1 hour') >= 10 then
+    raise exception 'Too many reports. Please try again later.'; end if;
+  insert into public.reports (car_id, advertised, quoted, note, contact) values (car, c.cash_price, quoted, note, contact);
+end $$;
+
+-- Dealers see reports about their own cars, without the buyer's contact details.
+create function public.my_reports() returns table (id uuid, car_id uuid, advertised int, quoted int, note text, status text, dealer_reply text, created_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select r.id, r.car_id, r.advertised, r.quoted, r.note, r.status, r.dealer_reply, r.created_at
+  from public.reports r join public.cars c on c.id = r.car_id
+  where c.dealer_id = public.my_dealer() and r.status = 'asked' order by r.created_at desc
+$$;
+
+create function public.reply_report(report uuid, reply text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if char_length(btrim(coalesce(reply,''))) not between 1 and 1000 then raise exception 'Write a short reply.'; end if;
+  update public.reports r set dealer_reply = btrim(reply)
+    from public.cars c where r.id = report and c.id = r.car_id and c.dealer_id = public.my_dealer() and r.status = 'asked';
+  if not found then raise exception 'That report is closed.'; end if;
+end $$;
+
+-- ---------- Who can read and change what ----------
+
+alter table public.admins enable row level security;
+alter table public.dealers enable row level security;
+alter table public.dealer_private enable row level security;
+alter table public.cars enable row level security;
+alter table public.car_views enable row level security;
+alter table public.price_history enable row level security;
+alter table public.requests enable row level security;
+alter table public.reports enable row level security;
+
+revoke all on public.admins, public.dealers, public.dealer_private, public.cars, public.car_views, public.price_history, public.requests, public.reports from anon, authenticated;
+grant select on public.dealers, public.cars, public.price_history to anon, authenticated;
+grant insert, update on public.dealers, public.dealer_private to authenticated;
+grant select on public.dealer_private, public.car_views, public.requests, public.reports, public.admins to authenticated;
+grant insert, update, delete on public.cars to authenticated;
+grant update (status) on public.requests to authenticated;
+grant update (status) on public.reports to authenticated;
+grant all on public.admins, public.dealers, public.dealer_private, public.cars, public.car_views, public.price_history, public.requests, public.reports to service_role;
+
+create policy "own admin row" on public.admins for select to authenticated using (user_id = auth.uid());
+
+create policy "read dealers" on public.dealers for select using (status = 'approved' or owner = auth.uid() or public.is_admin());
+create policy "join as dealer" on public.dealers for insert to authenticated with check (owner = auth.uid());
+create policy "edit own dealer" on public.dealers for update to authenticated using (owner = auth.uid() or public.is_admin()) with check (owner = auth.uid() or public.is_admin());
+
+create policy "read private" on public.dealer_private for select to authenticated using (dealer_id = public.my_dealer() or public.is_admin());
+create policy "add private" on public.dealer_private for insert to authenticated with check (dealer_id = public.my_dealer());
+create policy "edit private" on public.dealer_private for update to authenticated using (dealer_id = public.my_dealer()) with check (dealer_id = public.my_dealer());
+
+create policy "read cars" on public.cars for select using ((status = 'live' and public.dealer_approved(dealer_id)) or dealer_id = public.my_dealer() or public.is_admin());
+create policy "add own cars" on public.cars for insert to authenticated with check (dealer_id = public.my_dealer());
+create policy "edit own cars" on public.cars for update to authenticated using (dealer_id = public.my_dealer() or public.is_admin()) with check (dealer_id = public.my_dealer() or public.is_admin());
+create policy "delete own drafts" on public.cars for delete to authenticated using (dealer_id = public.my_dealer() and status = 'draft' and published_at is null);
+
+create policy "read own views" on public.car_views for select to authenticated using (public.is_admin() or exists (select 1 from public.cars c where c.id = car_id and c.dealer_id = public.my_dealer()));
+create policy "read price history" on public.price_history for select using (exists (select 1 from public.cars c where c.id = car_id));
+
+create policy "read own requests" on public.requests for select to authenticated using (dealer_id = public.my_dealer() or public.is_admin());
+create policy "answer own requests" on public.requests for update to authenticated using (dealer_id = public.my_dealer()) with check (dealer_id = public.my_dealer());
+
+create policy "admins read reports" on public.reports for select to authenticated using (public.is_admin());
+create policy "admins settle reports" on public.reports for update to authenticated using (public.is_admin()) with check (public.is_admin());
+
+revoke execute on all functions in schema public from public, anon, authenticated;
+grant execute on function public.is_admin(), public.my_dealer(), public.dealer_approved(uuid), public.add_view(uuid),
+  public.request_visit(uuid, text, text, date, text, text), public.report_price(uuid, int, text, text) to anon, authenticated;
+grant execute on function public.my_reports(), public.reply_report(uuid, text) to authenticated;
+
+-- ---------- Photo storage ----------
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('car-photos', 'car-photos', true, 5242880, array['image/webp','image/jpeg','image/png'])
+on conflict (id) do nothing;
+
+create policy "dealers add photos" on storage.objects for insert to authenticated
+  with check (bucket_id = 'car-photos' and (storage.foldername(name))[1] = public.my_dealer()::text);
+create policy "dealers see own photos" on storage.objects for select to authenticated
+  using (bucket_id = 'car-photos' and (storage.foldername(name))[1] = public.my_dealer()::text);
+create policy "dealers delete photos" on storage.objects for delete to authenticated
+  using (bucket_id = 'car-photos' and (storage.foldername(name))[1] = public.my_dealer()::text);
