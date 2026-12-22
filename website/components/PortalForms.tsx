@@ -1,19 +1,8 @@
 'use client';
-import { join, newPassword, replyReport, saveDealerSettings, startCar } from '@/app/portal/actions';
+import { join, newPassword, replyReport, startCar } from '@/app/portal/actions';
 import { useForm } from './useForm';
 
 const Bad = ({ s }: { s: { ok: boolean; message: string } | null }) => s ? <p className={s.ok ? 'msg' : 'msg bad'} role="alert">{s.message}</p> : null;
-
-export function DealerSettingsForm({ city, phone }: { city: string; phone: string }) {
-  const [s, act, busy] = useForm(saveDealerSettings);
-  return <form onSubmit={act} className="card stack" style={{ maxWidth: 560 }}>
-    <label className="field">Public city<input name="city" required minLength={2} maxLength={60} defaultValue={city} autoComplete="address-level2" /></label>
-    <p className="soft small">This city appears on your dealership profile and listings.</p>
-    <label className="field">Private contact phone<input name="phone" type="tel" required maxLength={30} defaultValue={phone} autoComplete="tel" /></label>
-    <p className="soft small">Only you and marketplace administrators can see this number.</p>
-    <Bad s={s} /><button className="btn" disabled={busy}>{busy ? 'Saving' : 'Save dealership details'}</button>
-  </form>;
-}
 
 export function JoinForm({ was }: { was: { name?: string; omvic?: string; city?: string; phone?: string } }) {
   const [s, act, busy] = useForm(join);

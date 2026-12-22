@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { answerRequest } from './actions';
 import { DealerTop } from '@/components/DealerTop';
-import { InventoryManager } from '@/components/InventoryManager';
 import { ReplyForm } from '@/components/PortalForms';
 import { carName, daysSince, money, niceDay, photoUrl } from '@/lib/format';
 import { checks } from '@/lib/rules';
@@ -18,22 +17,9 @@ export default async function Portal() {
     db.from('requests').select('*').eq('dealer_id', dealer.id).order('created_at', { ascending: false }).limit(200),
     db.rpc('my_reports'), db.from('car_views').select('car_id,n'), db.from('admins').select('user_id').eq('user_id', user.id).maybeSingle(),
   ]);
-  const err = cars.error ?? reqs.error ?? reps.error ?? views.error ?? admin.error; if (err) throw new Error(err.message);
+  const err = cars.error ?? reqs.error ?? reps.error; if (err) throw new Error(err.message);
   const all = cars.data as Car[], requests = reqs.data as VisitRequest[], reports = reps.data as PriceReport[], by = new Map(all.map(c => [c.id, c]));
   const seen = new Map((views.data ?? []).map(v => [v.car_id as string, v.n as number]));
-  const inventory = all.map(c => ({
-    id: c.id,
-    name: carName(c),
-    status: c.status,
-    year: c.year,
-    km: c.km,
-    cashPrice: c.cash_price,
-    image: c.photos[0] ? photoUrl(c.photos[0].path, true) : null,
-    publishedAt: c.published_at,
-    createdAt: c.created_at,
-    views: seen.get(c.id) ?? 0,
-    canPublish: dealer.status === 'approved' && checks(c).every(x => x.ok),
-  }));
   const live = all.filter(c => c.status === 'live').sort((a, b) => daysSince(b.published_at) - daysSince(a.published_at)), rest = all.filter(c => c.status !== 'live');
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
   const fresh = requests.filter(r => r.status === 'new'), booked = requests.filter(r => r.status === 'confirmed' && r.day >= today).sort((a, b) => a.day.localeCompare(b.day));
@@ -41,8 +27,6 @@ export default async function Portal() {
   const jobs = fresh.length + reports.filter(r => !r.dealer_reply).length + old.length + thin.length + ready.length;
   const Pic = ({ c }: { c?: Car }) => c?.photos[0] ? <img src={photoUrl(c.photos[0].path, true)} alt="" /> : null;
   const week = requests.filter(r => daysSince(r.created_at) < 7).length;
-  const month = requests.filter(r => daysSince(r.created_at) < 30).length;
-  const totalViews = live.reduce((n, c) => n + (seen.get(c.id) ?? 0), 0);
   return (
     <><DealerTop admin={!!admin.data} />
       <main className="wrap page">
@@ -60,8 +44,11 @@ export default async function Portal() {
           </div>}
         </section>
         {booked.length > 0 && <section className="stack"><h2>Coming in</h2><div className="list">{booked.map(r => <div key={r.id} className="row between"><span><strong style={{ fontWeight: 500 }}>{niceDay(r.day)}, {r.part.toLowerCase()}</strong>. {r.name}, {by.has(r.car_id) ? carName(by.get(r.car_id)!) : ''}</span><a href={reach(r.contact)}>{r.contact}</a></div>)}</div></section>}
-        <InventoryManager listings={inventory} />
-        {(all.length > 0 || requests.length > 0) && <section className="stats" aria-label="Dealership performance"><div><strong>{live.length}</strong><span className="soft">cars on the marketplace</span></div><div><strong>{totalViews}</strong><span className="soft">views of live listings</span></div><div><strong>{week}</strong><span className="soft">buyer requests · 7 days</span></div><div><strong>{month}</strong><span className="soft">buyer requests · 30 days</span></div><div><strong>{fresh.length}</strong><span className="soft">requests awaiting reply</span></div></section>}
+        {live.length > 0 && <section className="stack"><h2>On the site</h2><div className="scroll"><table><thead><tr><th scope="col">Car</th><th scope="col" className="r">Cash price</th><th scope="col">Days listed, target {site.targetDays}</th><th scope="col" className="r">Views</th><th scope="col" className="r">Requests</th></tr></thead><tbody>
+          {live.map(c => { const d = daysSince(c.published_at); return <tr key={c.id}><th scope="row"><Link href={`/portal/cars/${c.id}`}>{carName(c)}</Link></th><td className="r">{money(c.cash_price ?? 0)}</td><td><span className="age"><span>{d}</span><span className="t" aria-hidden><i className={d > site.targetDays ? 'late' : ''} style={{ width: `${Math.min(100, (d / (site.targetDays * 2)) * 100)}%` }} /><b /></span></span></td><td className="r">{seen.get(c.id) ?? 0}</td><td className="r">{requests.filter(r => r.car_id === c.id).length}</td></tr>; })}
+        </tbody></table></div></section>}
+        {rest.length > 0 && <section className="stack"><h2>Not on the site</h2><div className="list">{rest.map(c => <div key={c.id} className="row between"><Link href={`/portal/cars/${c.id}`} style={{ fontWeight: 500 }}>{carName(c)}</Link><span className={`tag${c.status === 'hidden' ? ' bad' : ''}`}>{{ draft: 'Draft', sold: 'Sold', hidden: 'Hidden after a price report', live: '' }[c.status]}</span></div>)}</div></section>}
+        {live.length > 0 && <section className="stats"><div><strong>{live.length}</strong><span className="soft">on the site</span></div><div><strong>{live.reduce((n, c) => n + (seen.get(c.id) ?? 0), 0)}</strong><span className="soft">views of those cars so far</span></div><div><strong>{week}</strong><span className="soft">visit requests in 7 days</span></div></section>}
       </main></>
   );
 }

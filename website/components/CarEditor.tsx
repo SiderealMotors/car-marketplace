@@ -56,12 +56,11 @@ export function CarEditor({ start, dealer, approved, vin }: { start: Car; dealer
     const room = 40 - latest.current.photos.length, list = [...files].slice(0, room), store = browserDb().storage.from('car-photos'); let bad = 0;
     for (const [k, f] of list.entries()) {
       setUp(`Adding photo ${k + 1} of ${list.length}`);
-      const uploaded: string[] = [];
       try {
         const [big, small] = [await shrink(f, 1920), await shrink(f, 480)], ext = big.type === 'image/webp' ? 'webp' : 'jpg', base = `${dealer}/${car.id}/${crypto.randomUUID()}`;
-        for (const [p, b] of [[`${base}.${ext}`, big], [`${base}_s.${ext}`, small]] as const) { const { error } = await store.upload(p, b, { contentType: b.type, cacheControl: '31536000' }); if (error) throw error; uploaded.push(p); }
+        for (const [p, b] of [[`${base}.${ext}`, big], [`${base}_s.${ext}`, small]] as const) { const { error } = await store.upload(p, b, { contentType: b.type, cacheControl: '31536000' }); if (error) throw error; }
         put({ photos: [...latest.current.photos, { path: `${base}.${ext}` }] });
-      } catch { if (uploaded.length) await store.remove(uploaded); bad++; }
+      } catch { bad++; }
     }
     setUp(''); if (bad) setNote(`${bad} photo${bad > 1 ? 's' : ''} couldn\u2019t be added. Use JPG or PNG files.`);
   }
