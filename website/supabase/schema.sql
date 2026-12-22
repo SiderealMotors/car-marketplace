@@ -221,6 +221,8 @@ begin
   if day is null or day < today or day > today + 30 then raise exception 'Pick a day in the next 30 days.'; end if;
   if part is null or part not in ('Morning','Afternoon','Evening') then raise exception 'Pick a time of day.'; end if;
   if char_length(message) > 500 then raise exception 'Keep the message under 500 characters.'; end if;
+  perform pg_catalog.pg_advisory_xact_lock(1307745598, pg_catalog.hashtext(pg_catalog.lower(contact)));
+  perform pg_catalog.pg_advisory_xact_lock(1307745599, pg_catalog.hashtext(car::text));
   if (select count(*) from public.requests r where lower(r.contact) = lower(request_visit.contact) and r.created_at > now() - interval '1 day') >= 5
     or (select count(*) from public.requests r where r.car_id = car and r.created_at > now() - interval '1 hour') >= 20 then
     raise exception 'Too many requests. Please try again later.'; end if;
@@ -239,6 +241,8 @@ begin
   if quoted is null or quoted not between 1 and 5000000 then raise exception 'Add the price you were quoted.'; end if;
   if char_length(contact) not between 5 and 120 then raise exception 'Add a phone number or an email so we can follow up.'; end if;
   if char_length(note) > 1000 then raise exception 'Keep the note under 1,000 characters.'; end if;
+  perform pg_catalog.pg_advisory_xact_lock(1307745600, pg_catalog.hashtext(pg_catalog.lower(contact)));
+  perform pg_catalog.pg_advisory_xact_lock(1307745601, pg_catalog.hashtext(car::text));
   if (select count(*) from public.reports r where lower(r.contact) = lower(report_price.contact) and r.created_at > now() - interval '1 day') >= 5
     or (select count(*) from public.reports r where r.car_id = car and r.created_at > now() - interval '1 hour') >= 10 then
     raise exception 'Too many reports. Please try again later.'; end if;

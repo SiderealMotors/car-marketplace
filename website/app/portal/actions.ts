@@ -68,9 +68,6 @@ export async function saveCar(id: string, c: Car): Promise<Result> {
   const features = (Array.isArray(c.features) ? c.features : []).filter(x => FEATURES.includes(x?.t)).map(x => ({ t: x.t, ...(photos.some(p => p.path === x.p) ? { p: x.p } : {}) }));
   const url = t(c.history_url, 500);
   if (url && !/^https:\/\//i.test(url)) return { ok: false, message: 'The history report link has to start with https://' };
-  const { data: before, error: readError } = await db.from('cars').select('photos').eq('id', id).eq('dealer_id', dealer.id).maybeSingle();
-  if (readError) return { ok: false, message: say(readError) };
-  if (!before) return { ok: false, message: 'That car isn’t yours to edit.' };
   const { data, error } = await db.from('cars').update({
     year: whole(c.year), make: t(c.make, 40), model: t(c.model, 60), trim: t(c.trim, 60), km: whole(c.km), body: pick(BODIES, c.body ?? undefined), drivetrain: pick(DRIVETRAINS, c.drivetrain ?? undefined), fuel: pick(FUELS, c.fuel ?? undefined), transmission: pick(TRANSMISSIONS, c.transmission ?? undefined),
     colour: t(c.colour, 30), seats: whole(c.seats), cash_price: whole(c.cash_price), finance_price: whole(c.finance_price), finance_apr: n(c.finance_apr), finance_term: whole(c.finance_term), description: t(c.description, 4000) ?? '', history_url: url,
@@ -78,15 +75,6 @@ export async function saveCar(id: string, c: Car): Promise<Result> {
   }).eq('id', id).eq('dealer_id', dealer.id).select('id');
   if (error) return { ok: false, message: say(error) };
   if (!data.length) return { ok: false, message: 'That car isn\u2019t yours to edit.' };
-  const retained = new Set(photos.map(photo => photo.path));
-  const removed = ((before.photos ?? []) as { path?: unknown }[])
-    .map(photo => photo?.path)
-    .filter((path): path is string => typeof path === 'string' && path.startsWith(mine) && !path.includes('..') && !retained.has(path));
-  if (removed.length) {
-    const paths = removed.flatMap(path => [path, path.replace(/\.(webp|jpg)$/, '_s.$1')]);
-    const { error: storageError } = await db.storage.from('car-photos').remove(paths);
-    if (storageError) console.error('Could not remove unlinked car photos:', storageError.message);
-  }
   return { ok: true, message: 'Saved' };
 }
 
