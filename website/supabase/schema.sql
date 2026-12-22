@@ -1,7 +1,12 @@
--- Plainlot database. Paste this whole file into Supabase > SQL Editor and press Run.
--- Safe to run once on a new project.
+-- Plainlot database. Apply this schema once to a fresh project.
+
+begin;
 
 create extension if not exists pgcrypto;
+
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+grant usage on schema private to anon, authenticated;
 
 -- ---------- Tables ----------
 
@@ -60,7 +65,7 @@ create table public.cars (
   updated_at timestamptz not null default now()
 );
 create index cars_live on public.cars (published_at desc) where status = 'live';
-create index cars_dealer on public.cars (dealer_id);
+create index cars_dealer_created on public.cars (dealer_id, created_at desc);
 
 create table public.car_views (
   car_id uuid primary key references public.cars(id) on delete cascade,
@@ -88,6 +93,7 @@ create table public.requests (
   created_at timestamptz not null default now()
 );
 create index requests_dealer on public.requests (dealer_id, created_at desc);
+create index requests_car_created on public.requests (car_id, created_at desc);
 
 create table public.reports (
   id uuid primary key default gen_random_uuid(),
@@ -100,20 +106,22 @@ create table public.reports (
   dealer_reply text,
   created_at timestamptz not null default now()
 );
+create index reports_car_created on public.reports (car_id, created_at desc);
+create index reports_status_created on public.reports (status, created_at desc);
 
 -- ---------- Helpers ----------
 
-create function public.is_admin() returns boolean
+create function private.is_admin() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.admins where user_id = auth.uid())
 $$;
 
-create function public.my_dealer() returns uuid
+create function private.my_dealer() returns uuid
 language sql stable security definer set search_path = '' as $$
   select id from public.dealers where owner = auth.uid()
 $$;
 
-create function public.dealer_approved(d uuid) returns boolean
+create function private.dealer_approved(d uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.dealers where id = d and status = 'approved')
 $$;
@@ -123,7 +131,7 @@ $$;
 create function public.guard_dealer() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if auth.uid() is null or public.is_admin() then return new; end if;
+  if auth.uid() is null or private.is_admin() then return new; end if;
   if tg_op = 'INSERT' then
     new.status := 'pending';
   else
@@ -139,7 +147,7 @@ create trigger guard_dealer before insert or update on public.dealers for each r
 
 create function public.guard_car() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare person boolean := auth.uid() is not null and not public.is_admin();
+declare person boolean := auth.uid() is not null and not private.is_admin();
 begin
   new.updated_at := now();
   if tg_op = 'UPDATE' and person then
@@ -156,7 +164,7 @@ begin
   end if;
 
   if new.status = 'live' then
-    if not public.dealer_approved(new.dealer_id) then raise exception 'Your dealership has to be approved before a car can go live.'; end if;
+    if not private.dealer_approved(new.dealer_id) then raise exception 'Your dealership has to be approved before a car can go live.'; end if;
     if new.cash_price is null then raise exception 'Add a cash price. A car can''t go live without one.'; end if;
     if new.year is null or coalesce(new.make,'') = '' or coalesce(new.model,'') = '' or new.km is null or new.body is null or new.drivetrain is null or new.fuel is null then
       raise exception 'Fill in the year, make, model, kilometres, body, drivetrain and fuel.';
@@ -205,7 +213,7 @@ language plpgsql security definer set search_path = '' as $$
 declare c public.cars; rid uuid; today date := (now() at time zone 'America/Toronto')::date;
 begin
   select * into c from public.cars where id = car and status = 'live';
-  if c.id is null or not public.dealer_approved(c.dealer_id) then raise exception 'This car is no longer listed.'; end if;
+  if c.id is null or not private.dealer_approved(c.dealer_id) then raise exception 'This car is no longer listed.'; end if;
   name := btrim(coalesce(name,'')); contact := btrim(coalesce(contact,'')); message := btrim(coalesce(message,''));
   if char_length(name) not between 1 and 80 then raise exception 'Add your name.'; end if;
   if char_length(contact) > 120 or not (contact ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or char_length(regexp_replace(contact,'\D','','g')) between 10 and 15) then
@@ -242,7 +250,7 @@ create function public.my_reports() returns table (id uuid, car_id uuid, adverti
 language sql stable security definer set search_path = '' as $$
   select r.id, r.car_id, r.advertised, r.quoted, r.note, r.status, r.dealer_reply, r.created_at
   from public.reports r join public.cars c on c.id = r.car_id
-  where c.dealer_id = public.my_dealer() and r.status = 'asked' order by r.created_at desc
+  where c.dealer_id = private.my_dealer() and r.status = 'asked' order by r.created_at desc
 $$;
 
 create function public.reply_report(report uuid, reply text) returns void
@@ -250,7 +258,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if char_length(btrim(coalesce(reply,''))) not between 1 and 1000 then raise exception 'Write a short reply.'; end if;
   update public.reports r set dealer_reply = btrim(reply)
-    from public.cars c where r.id = report and c.id = r.car_id and c.dealer_id = public.my_dealer() and r.status = 'asked';
+    from public.cars c where r.id = report and c.id = r.car_id and c.dealer_id = private.my_dealer() and r.status = 'asked';
   if not found then raise exception 'That report is closed.'; end if;
 end $$;
 
@@ -274,32 +282,41 @@ grant update (status) on public.requests to authenticated;
 grant update (status) on public.reports to authenticated;
 grant all on public.admins, public.dealers, public.dealer_private, public.cars, public.car_views, public.price_history, public.requests, public.reports to service_role;
 
-create policy "own admin row" on public.admins for select to authenticated using (user_id = auth.uid());
+create policy "own admin row" on public.admins for select to authenticated using (user_id = (select auth.uid()));
 
-create policy "read dealers" on public.dealers for select using (status = 'approved' or owner = auth.uid() or public.is_admin());
-create policy "join as dealer" on public.dealers for insert to authenticated with check (owner = auth.uid());
-create policy "edit own dealer" on public.dealers for update to authenticated using (owner = auth.uid() or public.is_admin()) with check (owner = auth.uid() or public.is_admin());
+create policy "read dealers" on public.dealers for select using (status = 'approved' or owner = (select auth.uid()) or (select private.is_admin()));
+create policy "join as dealer" on public.dealers for insert to authenticated with check (owner = (select auth.uid()));
+create policy "edit own dealer" on public.dealers for update to authenticated using (owner = (select auth.uid()) or (select private.is_admin())) with check (owner = (select auth.uid()) or (select private.is_admin()));
 
-create policy "read private" on public.dealer_private for select to authenticated using (dealer_id = public.my_dealer() or public.is_admin());
-create policy "add private" on public.dealer_private for insert to authenticated with check (dealer_id = public.my_dealer());
-create policy "edit private" on public.dealer_private for update to authenticated using (dealer_id = public.my_dealer()) with check (dealer_id = public.my_dealer());
+create policy "read private" on public.dealer_private for select to authenticated using (dealer_id = (select private.my_dealer()) or (select private.is_admin()));
+create policy "add private" on public.dealer_private for insert to authenticated with check (dealer_id = (select private.my_dealer()));
+create policy "edit private" on public.dealer_private for update to authenticated using (dealer_id = (select private.my_dealer())) with check (dealer_id = (select private.my_dealer()));
 
-create policy "read cars" on public.cars for select using ((status = 'live' and public.dealer_approved(dealer_id)) or dealer_id = public.my_dealer() or public.is_admin());
-create policy "add own cars" on public.cars for insert to authenticated with check (dealer_id = public.my_dealer());
-create policy "edit own cars" on public.cars for update to authenticated using (dealer_id = public.my_dealer() or public.is_admin()) with check (dealer_id = public.my_dealer() or public.is_admin());
-create policy "delete own drafts" on public.cars for delete to authenticated using (dealer_id = public.my_dealer() and status = 'draft' and published_at is null);
+create policy "read cars" on public.cars for select using ((status = 'live' and private.dealer_approved(dealer_id)) or dealer_id = (select private.my_dealer()) or (select private.is_admin()));
+create policy "add own cars" on public.cars for insert to authenticated with check (dealer_id = (select private.my_dealer()));
+create policy "edit own cars" on public.cars for update to authenticated using (dealer_id = (select private.my_dealer()) or (select private.is_admin())) with check (dealer_id = (select private.my_dealer()) or (select private.is_admin()));
+create policy "delete own drafts" on public.cars for delete to authenticated using (dealer_id = (select private.my_dealer()) and status = 'draft' and published_at is null);
 
-create policy "read own views" on public.car_views for select to authenticated using (public.is_admin() or exists (select 1 from public.cars c where c.id = car_id and c.dealer_id = public.my_dealer()));
-create policy "read price history" on public.price_history for select using (exists (select 1 from public.cars c where c.id = car_id));
+create policy "read own views" on public.car_views for select to authenticated using ((select private.is_admin()) or exists (select 1 from public.cars c where c.id = car_id and c.dealer_id = (select private.my_dealer())));
+create policy "read price history" on public.price_history for select using (
+  exists (
+    select 1 from public.cars c
+    where c.id = car_id
+      and ((c.status = 'live' and private.dealer_approved(c.dealer_id))
+        or c.dealer_id = (select private.my_dealer())
+        or (select private.is_admin()))
+  )
+);
 
-create policy "read own requests" on public.requests for select to authenticated using (dealer_id = public.my_dealer() or public.is_admin());
-create policy "answer own requests" on public.requests for update to authenticated using (dealer_id = public.my_dealer()) with check (dealer_id = public.my_dealer());
+create policy "read own requests" on public.requests for select to authenticated using (dealer_id = (select private.my_dealer()) or (select private.is_admin()));
+create policy "answer own requests" on public.requests for update to authenticated using (dealer_id = (select private.my_dealer())) with check (dealer_id = (select private.my_dealer()));
 
-create policy "admins read reports" on public.reports for select to authenticated using (public.is_admin());
-create policy "admins settle reports" on public.reports for update to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "admins read reports" on public.reports for select to authenticated using ((select private.is_admin()));
+create policy "admins settle reports" on public.reports for update to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function public.is_admin(), public.my_dealer(), public.dealer_approved(uuid), public.add_view(uuid),
+revoke execute on all functions in schema private from public, anon, authenticated;
+grant execute on function private.is_admin(), private.my_dealer(), private.dealer_approved(uuid), public.add_view(uuid),
   public.request_visit(uuid, text, text, date, text, text), public.report_price(uuid, int, text, text) to anon, authenticated;
 grant execute on function public.my_reports(), public.reply_report(uuid, text) to authenticated;
 
@@ -310,8 +327,10 @@ values ('car-photos', 'car-photos', true, 5242880, array['image/webp','image/jpe
 on conflict (id) do nothing;
 
 create policy "dealers add photos" on storage.objects for insert to authenticated
-  with check (bucket_id = 'car-photos' and (storage.foldername(name))[1] = public.my_dealer()::text);
+  with check (bucket_id = 'car-photos' and (storage.foldername(name))[1] = (select private.my_dealer())::text);
 create policy "dealers see own photos" on storage.objects for select to authenticated
-  using (bucket_id = 'car-photos' and (storage.foldername(name))[1] = public.my_dealer()::text);
+  using (bucket_id = 'car-photos' and (storage.foldername(name))[1] = (select private.my_dealer())::text);
 create policy "dealers delete photos" on storage.objects for delete to authenticated
-  using (bucket_id = 'car-photos' and (storage.foldername(name))[1] = public.my_dealer()::text);
+  using (bucket_id = 'car-photos' and (storage.foldername(name))[1] = (select private.my_dealer())::text);
+
+commit;

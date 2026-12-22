@@ -7,6 +7,7 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   if (!connected) return response;
   const db = createServerClient(SUPABASE_URL, SUPABASE_KEY, {
+    cookieOptions: { secure: process.env.NODE_ENV === 'production' },
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll: list => {
