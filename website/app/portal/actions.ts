@@ -122,6 +122,21 @@ export async function answerRequest(f: FormData) {
   revalidatePath('/portal');
 }
 
+export async function saveDealerSettings(_: Result | null, f: FormData): Promise<Result> {
+  const { db, dealer } = await requireDealer();
+  const city = text(f, 'city'), phone = text(f, 'phone');
+  if (city.length < 2 || city.length > 60) return { ok: false, message: 'Enter a city between 2 and 60 characters.' };
+  if (phone.length > 30 || phone.replace(/\D/g, '').length < 10) return { ok: false, message: 'Enter a phone number with its area code.' };
+
+  const { error: dealerError } = await db.from('dealers').update({ city }).eq('id', dealer.id);
+  if (dealerError) return { ok: false, message: say(dealerError) };
+  const { error: privateError } = await db.from('dealer_private').update({ phone }).eq('dealer_id', dealer.id);
+  if (privateError) return { ok: false, message: say(privateError) };
+
+  revalidatePath('/portal'); revalidatePath('/portal/settings'); revalidatePath('/dealers');
+  return { ok: true, message: 'Dealership details saved.' };
+}
+
 export async function replyReport(_: Result | null, f: FormData): Promise<Result> {
   const { db } = await requireDealer();
   const { error } = await db.rpc('reply_report', { report: text(f, 'id'), reply: text(f, 'reply') });

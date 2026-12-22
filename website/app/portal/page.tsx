@@ -41,6 +41,8 @@ export default async function Portal() {
   const jobs = fresh.length + reports.filter(r => !r.dealer_reply).length + old.length + thin.length + ready.length;
   const Pic = ({ c }: { c?: Car }) => c?.photos[0] ? <img src={photoUrl(c.photos[0].path, true)} alt="" /> : null;
   const week = requests.filter(r => daysSince(r.created_at) < 7).length;
+  const month = requests.filter(r => daysSince(r.created_at) < 30).length;
+  const totalViews = live.reduce((n, c) => n + (seen.get(c.id) ?? 0), 0);
   return (
     <><DealerTop admin={!!admin.data} />
       <main className="wrap page">
@@ -59,7 +61,7 @@ export default async function Portal() {
         </section>
         {booked.length > 0 && <section className="stack"><h2>Coming in</h2><div className="list">{booked.map(r => <div key={r.id} className="row between"><span><strong style={{ fontWeight: 500 }}>{niceDay(r.day)}, {r.part.toLowerCase()}</strong>. {r.name}, {by.has(r.car_id) ? carName(by.get(r.car_id)!) : ''}</span><a href={reach(r.contact)}>{r.contact}</a></div>)}</div></section>}
         <InventoryManager listings={inventory} />
-        {live.length > 0 && <section className="stats"><div><strong>{live.length}</strong><span className="soft">on the site</span></div><div><strong>{live.reduce((n, c) => n + (seen.get(c.id) ?? 0), 0)}</strong><span className="soft">views of those cars so far</span></div><div><strong>{week}</strong><span className="soft">visit requests in 7 days</span></div></section>}
+        {(all.length > 0 || requests.length > 0) && <section className="stats" aria-label="Dealership performance"><div><strong>{live.length}</strong><span className="soft">cars on the marketplace</span></div><div><strong>{totalViews}</strong><span className="soft">views of live listings</span></div><div><strong>{week}</strong><span className="soft">buyer requests · 7 days</span></div><div><strong>{month}</strong><span className="soft">buyer requests · 30 days</span></div><div><strong>{fresh.length}</strong><span className="soft">requests awaiting reply</span></div></section>}
       </main></>
   );
 }
