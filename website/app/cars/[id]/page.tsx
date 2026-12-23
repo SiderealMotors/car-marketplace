@@ -3,9 +3,10 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Foot, Top } from '@/components/Chrome';
 import { CountView, ReportForm, VisitForm } from '@/components/CarForms';
+import { ConditionPanel } from '@/components/ConditionPanel';
 import { Gallery } from '@/components/Gallery';
 import { PayCompare } from '@/components/PayCompare';
-import { liveCar } from '@/lib/cars';
+import { isDemoCar, liveCar } from '@/lib/cars';
 import { carName, daysSince, drive, money, num, photoUrl, withTax } from '@/lib/format';
 import { site, siteUrl } from '@/lib/site';
 import { connected } from '@/lib/supabase/env';
@@ -31,37 +32,48 @@ function nextDays() {
 export default async function CarPage({ params }: Props) {
   const found = await liveCar((await params).id);
   if (!found) notFound();
-  const { car, prices } = found, name = carName(car), cash = car.cash_price ?? 0;
+  const { car, prices } = found, name = carName(car), cash = car.cash_price ?? 0, demo = isDemoCar(car.id);
   const drop = prices.length > 1 ? prices[prices.length - 2].price - prices[prices.length - 1].price : 0;
   const facts = [['Kilometres', num(car.km ?? 0)], ['Body', car.body], ['Drivetrain', car.drivetrain], ['Fuel', car.fuel], ['Transmission', car.transmission], ['Colour', car.colour], ['Seats', car.seats], ['VIN', car.vin]].filter(f => f[1]);
-  const condition = [['Tires', car.tires], ['Brakes', car.brakes], ['Battery', car.battery], ['History', car.history]].filter(c => c[1]);
+  const wearItems = [
+    { label: 'Tires', note: car.tires, grade: car.tires_status },
+    { label: 'Brakes', note: car.brakes, grade: car.brakes_status },
+    { label: 'Battery', note: car.battery, grade: car.battery_status },
+  ].filter(item => item.note || item.grade);
   const ld = { '@context': 'https://schema.org', '@type': 'Car', name, url: `${siteUrl}/cars/${car.id}`, brand: car.make, model: car.model, vehicleModelDate: String(car.year), mileageFromOdometer: { '@type': 'QuantitativeValue', value: car.km, unitCode: 'KMT' }, vehicleIdentificationNumber: car.vin ?? undefined, image: car.photos.map(p => photoUrl(p.path)), itemCondition: 'https://schema.org/UsedCondition', offers: { '@type': 'Offer', price: cash, priceCurrency: 'CAD', availability: 'https://schema.org/InStock' } };
   return (
     <>
-      {connected && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />}
-      <CountView id={car.id} />
-      <Top><Link href="/">Back to search</Link></Top>
+      {connected && !demo && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />}
+      {!demo && <CountView id={car.id} />}
+      <Top><Link href="/cars">Browse cars</Link><Link href="/">Search</Link></Top>
       <main>
-        <div className="dark">
-          <Gallery photos={car.photos} name={name} features={car.features}>
-            <div className="row between end" style={{ gap: '20px 40px', paddingTop: 14 }}>
-              <div className="grow"><h1>{name}</h1><p className="soft" style={{ marginTop: 8, fontSize: 17 }}>{[`${num(car.km ?? 0)} km`, drive(car.drivetrain), car.dealers?.city && `in ${car.dealers.city}`].filter(Boolean).join(', ')}</p></div>
-              <div className="small"><div className="soft">Cash price, fees included</div><div className="num" style={{ fontSize: 40, lineHeight: 1.15, fontWeight: 500, letterSpacing: '-.03em' }}>{money(cash)}</div><div className="soft num">{money(withTax(cash))} with {site.taxLabel}. Licensing extra.</div></div>
-              {car.finance_price && <div className="small"><div className="soft">With dealer&rsquo;s loan only</div><div className="num" style={{ fontSize: 40, lineHeight: 1.15, fontWeight: 500, letterSpacing: '-.03em' }}>{money(car.finance_price)}</div><div className="soft num">{Number(car.finance_apr).toFixed(2)}% APR over {car.finance_term} months, plus tax</div></div>}
+        <div className="wrap detail">
+          <nav className="crumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span aria-hidden="true">/</span><Link href="/cars">Browse cars</Link><span aria-hidden="true">/</span><span aria-current="page">{name}</span></nav>
+        </div>
+        <Gallery photos={car.photos} name={name} features={car.features}>
+          <div className="detail-head">
+            <div className="grow">
+              <h1>{name}</h1>
+              <div className="detail-sub">{[`${num(car.km ?? 0)} km`, drive(car.drivetrain), car.fuel, car.dealers?.city].filter(Boolean).map(item => <span key={String(item)}>{item}</span>)}</div>
+            </div>
+            <div className="price-tile">
+              <div><small>Cash price, fees included</small><strong className="num">{money(cash)}</strong><span className="num">{money(withTax(cash))} with {site.taxLabel}. Licensing extra.</span></div>
+              {car.finance_price && <div><small>With dealer&rsquo;s loan only</small><strong className="num">{money(car.finance_price)}</strong><span className="num">{car.finance_apr !== null ? `${Number(car.finance_apr).toFixed(2)}% APR` : 'APR not listed'}{car.finance_term ? ` · ${car.finance_term} months` : ' · loan length not listed'}, plus tax</span></div>}
               <a className="btn" href="#visit">Ask to see it</a>
             </div>
-          </Gallery>
-        </div>
+          </div>
+        </Gallery>
         <div className="wrap two" style={{ paddingBlock: 52 }}>
           <div>
-            {car.finance_price && car.finance_term && <PayCompare cash={cash} finance={car.finance_price} apr0={Number(car.finance_apr)} term0={car.finance_term} />}
+            {car.finance_price && car.finance_apr !== null && car.finance_term !== null && <PayCompare cash={cash} finance={car.finance_price} apr0={Number(car.finance_apr)} term0={car.finance_term} />}
+            {car.finance_price && (car.finance_apr === null || car.finance_term === null) && <p className="soft small">A payment comparison isn&rsquo;t available because the dealer hasn&rsquo;t listed both APR and loan length.</p>}
             <section className="stack"><h2>About this car</h2><dl className="facts">{facts.map(f => <div key={f[0]} style={f[0] === 'VIN' ? { gridColumn: 'span 2' } : undefined}><dt>{f[0]}</dt><dd>{f[1]}</dd></div>)}</dl>{car.description && <p style={{ whiteSpace: 'pre-line', maxWidth: 680, fontSize: 17 }}>{car.description}</p>}</section>
-            {(condition.length > 0 || car.history_url) && <section className="stack"><h2>Condition, from the dealer</h2>{condition.length > 0 && <div className="list">{condition.map(c => <div key={c[0]} className="row" style={{ gap: '4px 24px' }}><span style={{ flex: '0 0 92px', fontSize: 17, fontWeight: 500 }}>{c[0]}</span><span className="soft grow">{c[1]}</span></div>)}</div>}{car.history_url && <p><a className="btn line" href={car.history_url} target="_blank" rel="noopener noreferrer nofollow">Open the history report</a></p>}</section>}
+            {(wearItems.length > 0 || car.safety_fee !== null || car.safety_included || car.history || car.history_url) && <div className="stack" style={{ gap: 28 }}>{(wearItems.length > 0 || car.safety_fee !== null || car.safety_included) && <ConditionPanel items={wearItems} safetyFee={car.safety_fee} safetyIncluded={car.safety_included} />}{car.history && <section className="stack"><h2>History, from the dealer</h2><p className="soft">{car.history}</p></section>}{car.history_url && <p><a className="btn line" href={car.history_url} target="_blank" rel="noopener noreferrer nofollow">Open the history report</a></p>}</div>}
           </div>
           <aside className="stack sticky">
-            <div className="card" id="visit"><VisitForm car={car.id} days={nextDays()} /></div>
+            <div className="card" id="visit">{demo ? <div className="stack"><h2 style={{ fontSize: 22 }}>Preview this listing</h2><p className="soft" role="status">This is sample inventory. Visit requests are disabled and no dealer will be contacted.</p></div> : <VisitForm car={car.id} days={nextDays()} />}</div>
             <div className="card stack"><div><div style={{ fontWeight: 500 }}>{car.dealers?.name}</div><div className="soft small">{car.dealers?.city}, OMVIC registration {car.dealers?.omvic}</div>
-              {car.published_at && <div className="soft small">Listed {daysSince(car.published_at) === 0 ? 'today' : `${daysSince(car.published_at)} day${daysSince(car.published_at) === 1 ? '' : 's'} ago`}.{drop > 0 ? ` Price last cut by ${money(drop)}.` : ''}</div>}</div><ReportForm car={car.id} /></div>
+              {car.published_at && <div className="soft small">Listed {daysSince(car.published_at) === 0 ? 'today' : `${daysSince(car.published_at)} day${daysSince(car.published_at) === 1 ? '' : 's'} ago`}.{drop > 0 ? ` Price last cut by ${money(drop)}.` : ''}</div>}</div>{demo ? <p className="soft small" role="status">Price reports are disabled for sample listings.</p> : <ReportForm car={car.id} />}</div>
           </aside>
         </div>
       </main>

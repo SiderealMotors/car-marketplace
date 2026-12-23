@@ -1,21 +1,24 @@
 import Link from 'next/link';
 import { Foot, Top } from '@/components/Chrome';
+import { DealerBand, PriceAnatomy } from '@/components/HomeSections';
 import { Search } from '@/components/Search';
-import { liveCars } from '@/lib/cars';
-import { site } from '@/lib/site';
+import { isDemoInventory, liveCars } from '@/lib/cars';
 import { connected } from '@/lib/supabase/env';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Home() {
   const cars = await liveCars();
+  const example = cars.find(car => car.photos.length && car.cash_price) ?? cars[0];
   return (
-    <div className="dark" style={{ minHeight: '100vh' }}>
-      <Top><Link href="/dealers">For dealers</Link></Top>
-      <main>{cars.length ? <Search cars={cars} /> : (
-        <div className="wrap page"><h1>{site.tagline}</h1><p className="soft" style={{ fontSize: 18, maxWidth: 560 }}>The first cars are being added now. Every one will show its full cash price, with dealer fees included.</p><p><Link className="btn" href="/dealers">I&rsquo;m a dealer</Link></p></div>
-      )}</main>
-      <Foot dark credit={!connected} />
-    </div>
+    <>
+      <Top><Link href="/cars">Browse cars</Link><Link href="/dealers">For dealers</Link>{connected && <Link href="/login">Log in</Link>}<Link className="btn" href="/dealers">List your cars</Link></Top>
+      <main>
+        <Search cars={cars} demoInventory={isDemoInventory(cars)} />
+        <PriceAnatomy car={example} />
+        <DealerBand connected={connected} />
+      </main>
+      <Foot credit={!connected} />
+    </>
   );
 }

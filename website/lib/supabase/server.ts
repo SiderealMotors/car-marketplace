@@ -13,6 +13,7 @@ export const publicDb = () => createClient(SUPABASE_URL, SUPABASE_KEY, { auth: {
 export async function userDb() {
   const jar = await cookies();
   return createServerClient(SUPABASE_URL, SUPABASE_KEY, {
+    cookieOptions: { secure: process.env.NODE_ENV === 'production' },
     cookies: {
       getAll: () => jar.getAll(),
       setAll: list => { try { list.forEach(({ name, value, options }) => jar.set(name, value, options)); } catch { /* pages can't set cookies; proxy.ts refreshes them */ } },

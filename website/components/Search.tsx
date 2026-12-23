@@ -1,81 +1,202 @@
 'use client';
-import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import Image from 'next/image';
+import { useActionState, useMemo, useState } from 'react';
+import { searchNearby, type NearbySearchState } from '@/app/nearby-actions';
 import type { Car } from '@/lib/types';
-import { carName, money, num, photoUrl } from '@/lib/format';
-import { NEEDS, parse, rank, reason, total, type Need } from '@/lib/search';
+import { money, num } from '@/lib/format';
+import { NEEDS, rank, reason, total, type Filter, type Need } from '@/lib/search';
 import { site } from '@/lib/site';
+import { CarCard } from './CarCard';
 
-export function Search({ cars }: { cars: Car[] }) {
+const emptyNearbyState: NearbySearchState = { location: null, error: null };
+const BODIES = ['SUV', 'Sedan', 'Hatchback', 'Truck', 'Van', 'Wagon', 'Coupe', 'Convertible'];
+const FUELS = ['Gas', 'Diesel', 'Hybrid', 'Plug-in hybrid', 'Electric'];
+const DRIVES = ['AWD', '4WD', 'FWD', 'RWD'];
+
+export function Search({ cars, demoInventory }: { cars: Car[]; demoInventory: boolean }) {
   const { floor, ceil } = useMemo(() => {
-    const t = cars.map(total);
-    return { floor: Math.floor(Math.min(...t) / 1000) * 1000, ceil: Math.ceil(Math.max(...t) / 1000) * 1000 };
+    const prices = cars.map(total);
+    if (!prices.length) return { floor: 0, ceil: 1000 };
+    const floor = Math.floor(Math.min(...prices) / 1000) * 1000;
+    return { floor, ceil: Math.max(floor + 1000, Math.ceil(Math.max(...prices) / 1000) * 1000) };
   }, [cars]);
-  const [text, setText] = useState('');
+  const [nearbyState, nearbyAction, nearbyBusy] = useActionState(searchNearby, emptyNearbyState);
+  const [postalCode, setPostalCode] = useState('');
+  const [radiusKm, setRadiusKm] = useState(50);
+  const [make, setMake] = useState('');
+  const [model, setModel] = useState('');
+  const [minYear, setMinYear] = useState('');
+  const [maxYear, setMaxYear] = useState('');
+  const [maxKm, setMaxKm] = useState('');
+  const [body, setBody] = useState('');
+  const [fuel, setFuel] = useState('');
+  const [drivetrain, setDrivetrain] = useState('');
+  const [transmission, setTransmission] = useState('');
   const [picked, setPicked] = useState<Need[]>([]);
-  const [limit, setLimit] = useState(ceil);
-  const [sel, setSel] = useState<string | null>(null);
-
-  const said = useMemo(() => parse(text, cars), [text, cars]);
-  const { good, near, fits } = rank(cars, picked, limit, said.filters);
-  const list = good.length ? good : near;
-  const top = cars.find(c => c.id === sel) ?? list[0];
-  const first = top.photos[0];
+  const [chosenLimit, setChosenLimit] = useState<number | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const limit = chosenLimit ?? ceil;
   const step = Math.max(500, Math.round((ceil - floor) / 60 / 500) * 500);
-
-  function type(v: string) {
-    const p = parse(v, cars);
-    setText(v); setSel(null); setPicked(p.needs);
-    setLimit(p.budget ? Math.min(Math.max(p.budget, floor), ceil) : ceil);
-  }
-  const kms = cars.map(c => c.km ?? 0), k0 = Math.min(...kms), k1 = Math.max(...kms), kp = Math.max(5000, (k1 - k0) * 0.12), kl = Math.max(0, k0 - kp), kr = k1 + kp;
-  const pad = Math.max(1000, (ceil - floor) * 0.12), y = (v: number) => ((v - floor + pad) / (ceil - floor + 2 * pad)) * 100;
+  const limited = limit < ceil;
+  const makes = useMemo(() => [...new Set(cars.map(car => car.make).filter((value): value is string => !!value))].sort(), [cars]);
+  const models = useMemo(() => [...new Set(cars.filter(car => !make || car.make === make).map(car => car.model).filter((value): value is string => !!value))].sort(), [cars, make]);
+  const years = useMemo(() => [...new Set(cars.map(car => car.year).filter((value): value is number => value !== null))].sort((a, b) => b - a), [cars]);
+  const advancedCount = [minYear, maxYear, maxKm, body, fuel, drivetrain, transmission].filter(Boolean).length;
+  const filters = useMemo<Filter[]>(() => {
+    const result: Filter[] = [];
+    if (make) result.push({ label: make, test: car => car.make === make });
+    if (model) result.push({ label: model, test: car => car.model === model });
+    if (minYear) result.push({ label: `${minYear}+`, test: car => (car.year ?? 0) >= Number(minYear) });
+    if (maxYear) result.push({ label: `Through ${maxYear}`, test: car => (car.year ?? Infinity) <= Number(maxYear) });
+    if (maxKm) result.push({ label: `Under ${num(Number(maxKm))} km`, test: car => (car.km ?? Infinity) <= Number(maxKm) });
+    if (body) result.push({ label: body, test: car => car.body === body });
+    if (fuel) result.push({ label: fuel, test: car => car.fuel === fuel });
+    if (drivetrain) result.push({ label: drivetrain, test: car => car.drivetrain === drivetrain });
+    if (transmission) result.push({ label: transmission, test: car => car.transmission === transmission });
+    return result;
+  }, [make, model, minYear, maxYear, maxKm, body, fuel, drivetrain, transmission]);
+  const nearbyCars = useMemo(() => {
+    if (!nearbyState.location) return cars;
+    const distances = new Map(nearbyState.location.dealers.map(dealer => [dealer.dealerId, dealer.distanceKm]));
+    return cars.flatMap(car => {
+      const distanceKm = distances.get(car.dealer_id);
+      return distanceKm === undefined ? [] : [{ ...car, distanceKm }];
+    });
+  }, [cars, nearbyState.location]);
+  const { good, near, fits } = nearbyCars.length
+    ? rank(nearbyCars, picked, limit, filters)
+    : { good: [] as Car[], near: [] as Car[], fits: () => false };
+  const matches = good.length ? [...good] : [...near];
+  if (nearbyState.location) matches.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+  const toggleNeed = (id: Need) => setPicked(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+  const feedback = nearbyState.error
+    ? `${nearbyState.error} ${nearbyState.location ? 'Your previous nearby results remain selected.' : 'Showing all inventory.'}`
+    : nearbyState.location
+      ? `Showing listings within ${nearbyState.location.radiusKm} km of ${nearbyState.location.postalCode}. Distances are approximate.`
+      : 'Results update as you choose. Add a postal code to sort by distance.';
 
   return (
     <>
-      <div className="wrap" style={{ paddingTop: 20 }}>
-        <h1>{site.tagline}</h1>
-        <div className="bar">
-          <label className="ask">What are you looking for?<input type="text" value={text} onChange={e => type(e.target.value)} placeholder="Good in snow, under 28k" enterKeyHint="search" autoComplete="off" maxLength={200} /></label>
-          <label className="most"><span style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>Most you&rsquo;ll pay, {site.taxLabel} in <strong className="num" style={{ fontWeight: 500, fontSize: 16, color: 'var(--pale)' }}>{limit >= ceil ? 'No limit' : money(limit)}</strong></span>
-            <input type="range" min={floor} max={ceil} step={step} value={limit} onChange={e => { const v = Number(e.target.value); setLimit(v + step > ceil ? ceil : v); setSel(null); }} /></label>
-          <fieldset><legend>It has to be good for</legend><div className="chips">
-            {NEEDS.map(n => <button key={n.id} type="button" className="chip" aria-pressed={picked.includes(n.id)} onClick={() => { setPicked(p => p.includes(n.id) ? p.filter(x => x !== n.id) : [...p, n.id]); setSel(null); }}>{n.label}</button>)}
-          </div></fieldset>
-        </div>
-        {text.trim().length > 2 && !said.filters.length && !said.needs.length && !said.budget && <p className="soft small" style={{ marginTop: 12 }}>We didn&rsquo;t catch that. Try a make, a price or what you need it for.</p>}
-        {said.filters.length > 0 && <p className="soft small" style={{ marginTop: 12 }}>Also looking for: {said.filters.map(f => f.label).join(', ')}</p>}
-        <div className={first?.studio ? 'stage' : 'stage has-lot'}>{first && <img key={top.id} className={first.studio ? 'studio fade' : 'lot fade'} src={photoUrl(first.path)} alt={carName(top)} />}</div>
-        <div className="row between end" style={{ paddingTop: 14, gap: '20px 40px' }}>
-          <div className="grow"><h2 style={{ fontSize: 26 }}>{carName(top)}</h2><p className="soft" style={{ marginTop: 6, maxWidth: 480 }} aria-live="polite">{reason(top, picked, limit, limit < ceil)}</p></div>
-          <div className="small"><div className="soft">Cash total with {site.taxLabel}</div><div className="num" style={{ fontSize: 44, lineHeight: 1.08, fontWeight: 500, letterSpacing: '-.04em' }}>{money(total(top))}</div><div className="soft">{money(top.cash_price ?? 0)} plus tax. Licensing extra.</div></div>
-          <Link className="btn" href={`/cars/${top.id}`}>Inspect this car</Link>
-        </div>
-      </div>
-      <div className="wrap results">
-        <section className="stack">
-          <h2 style={{ fontSize: 22 }}>{good.length ? (good.length === 1 ? '1 car fits' : `${good.length} cars fit, cheapest first`) : 'Nothing fits exactly. These come closest'}</h2>
-          <div className="cars">
-            {list.slice(0, 60).map(c => (
-              <Link key={c.id} href={`/cars/${c.id}`} className="car" style={{ textDecoration: 'none' }}>
-                {c.photos[0] && <img src={photoUrl(c.photos[0].path, true)} alt="" loading="lazy" />}
-                <span><span><span style={{ fontWeight: 500 }}>{carName(c)}</span><br /><span className="soft tiny num">{num(c.km ?? 0)} km{c.dealers?.city ? `, ${c.dealers.city}` : ''}</span></span><span className="num" style={{ textAlign: 'right' }}><span style={{ fontSize: 20, fontWeight: 500 }}>{money(total(c))}</span><br /><span className="soft tiny">with {site.taxLabel}</span></span></span>
-              </Link>
-            ))}
+      <section className="wrap hx" aria-labelledby="hero-title">
+        <div className="hx-stage">
+          <Image src="/brand/hero.png" alt="" fill priority sizes="(max-width: 1320px) 100vw, 1320px" />
+          <div className="hx-copy">
+            <span className="hx-pill"><b>New</b>Every price includes dealer fees</span>
+            <h1 id="hero-title">Every dealer. Every car. <em>One honest price.</em></h1>
+            <p className="hx-lede">Search used cars from registered Ontario dealers and see the real all-in total, with {site.taxLabel}, before you ever leave home.</p>
           </div>
-          {list.length > 60 && <p className="soft">Showing the 60 cheapest. Narrow your search to see the rest.</p>}
-        </section>
-        {cars.length > 2 && <section className="stack">
-          <h2 style={{ fontSize: 22 }}>Price against distance driven</h2>
-          <div className="plot">
-            {limit < ceil && <><div className="limit" style={{ height: `${y(limit)}%` }} /><span className="lbl" style={{ bottom: `${y(limit)}%` }}>Your limit</span></>}
-            {cars.slice(0, 150).map(c => { const x = (((c.km ?? 0) - kl) / (kr - kl)) * 100, on = c.id === top.id; return (
-              <button key={c.id} type="button" className={`dot${fits(c) ? ' fit' : ''}${x > 60 ? ' flip' : ''}`} aria-pressed={on} aria-label={`${carName(c)}, ${money(total(c))}, ${num(c.km ?? 0)} km`} onClick={() => { setSel(c.id); window.scrollTo({ top: 0 }); }} style={{ left: `${x}%`, bottom: `${y(total(c))}%` }}><i />{on && <b>{[c.make, c.model].join(' ')}</b>}</button>); })}
+        </div>
+
+        <div className="finder">
+          {cars.length ? (
+            <form action={nearbyAction}>
+              <div className="finder-row">
+                <label className="finder-cell">
+                  <span>Postal code</span>
+                  <input name="postalCode" value={postalCode} onChange={event => setPostalCode(event.target.value.toUpperCase())} maxLength={7} autoComplete="postal-code" placeholder="M5V 2T6" aria-describedby="finder-feedback" />
+                </label>
+                <label className="finder-cell">
+                  <span>Within</span>
+                  <select name="radius" value={radiusKm} onChange={event => setRadiusKm(Number(event.target.value))}>
+                    <option value={25}>25 km</option><option value={50}>50 km</option><option value={100}>100 km</option>
+                  </select>
+                </label>
+                <label className="finder-cell">
+                  <span>Make</span>
+                  <select value={make} onChange={event => { setMake(event.target.value); setModel(''); }}>
+                    <option value="">Any make</option>{makes.map(value => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>
+                <label className="finder-cell">
+                  <span>Model</span>
+                  <select value={model} onChange={event => setModel(event.target.value)} disabled={!models.length}>
+                    <option value="">Any model</option>{models.map(value => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>
+                <label className="finder-cell finder-budget">
+                  <span>Max all-in price<strong className="num">{limited ? money(limit) : 'Any'}</strong></span>
+                  <input type="range" min={floor} max={ceil} step={step} value={limit} aria-valuetext={limited ? money(limit) : 'No limit'} onChange={event => setChosenLimit(Number(event.target.value))} />
+                </label>
+                <div className="finder-go">
+                  {nearbyState.location && <button className="btn line" type="submit" name="clearNearby" value="1" disabled={nearbyBusy} onClick={() => setPostalCode('')}>Clear</button>}
+                  <button className="btn" type="submit" disabled={nearbyBusy || !postalCode.trim()}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                    {nearbyBusy ? 'Searching' : nearbyState.location ? 'Update' : 'Search nearby'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="finder-sub">
+                <fieldset className="finder-needs">
+                  <legend>Good for</legend>
+                  {NEEDS.map(need => <button key={need.id} type="button" className="chip" aria-pressed={picked.includes(need.id)} onClick={() => toggleNeed(need.id)}>{need.label}</button>)}
+                </fieldset>
+                <button type="button" className="finder-toggle" aria-expanded={moreOpen} aria-controls="finder-adv" onClick={() => setMoreOpen(open => !open)}>
+                  More filters{advancedCount > 0 && <b>{advancedCount}</b>}
+                </button>
+              </div>
+              {moreOpen && <AdvancedFilters
+                years={years}
+                values={{ minYear, maxYear, maxKm, body, fuel, drivetrain, transmission }}
+                set={{ setMinYear, setMaxYear, setMaxKm, setBody, setFuel, setDrivetrain, setTransmission }}
+              />}
+              <p id="finder-feedback" className={nearbyState.error ? 'finder-feedback bad' : 'finder-feedback'} role="status" aria-live="polite">{feedback}</p>
+            </form>
+          ) : <p className="finder-empty">Search opens as soon as the first car is listed.</p>}
+        </div>
+      </section>
+
+      <section className="wrap section" aria-labelledby="results-title">
+        <div className="results-head">
+          <div>
+            <p className="eyebrow">{demoInventory ? 'Sample inventory, preview only' : 'Live inventory'}</p>
+            <h2 id="results-title">{nearbyState.location ? 'Cars near you' : cars.length ? (good.length ? 'Cars that fit' : 'Closest matches') : 'Your search starts here'}</h2>
           </div>
-          <div className="row between tiny soft num" style={{ marginTop: -8 }}><span>{num(Math.round(kl / 1000) * 1000)} km</span><span>{num(Math.round(kr / 1000) * 1000)} km</span></div>
-          <p className="soft">Lower costs less. Further left has been driven less. Select a point to bring that car up.</p>
-        </section>}
-      </div>
+          {cars.length > 0 && <div className="results-meta" aria-live="polite">
+            {nearbyState.location ? `${nearbyCars.length} within ${nearbyState.location.radiusKm} km` : good.length ? `${good.length} ${good.length === 1 ? 'match' : 'matches'}` : `${matches.length} closest ${matches.length === 1 ? 'option' : 'options'}`}
+            <span>{nearbyState.location ? 'Sorted by distance' : 'Sorted by all-in price'}</span>
+          </div>}
+        </div>
+        {cars.length === 0 ? (
+          <div className="empty-state">
+            <h3>No cars listed just yet.</h3>
+            <p>When a dealer publishes a car, it appears here with its full cash price and {site.taxLabel} total.</p>
+            <a href="/dealers" className="arrow-link">Are you a dealer? List a car</a>
+          </div>
+        ) : nearbyState.location && nearbyCars.length === 0 ? (
+          <div className="empty-state">
+            <h3>No cars within {nearbyState.location.radiusKm} km yet.</h3>
+            <p>{demoInventory ? 'Sample listings do not include dealer locations, so nearby search only shows live inventory.' : 'Try a wider radius. Nearby results appear when dealers add a private postal code, and distances are approximate.'}</p>
+          </div>
+        ) : matches.length ? (
+          <div className="car-grid">
+            {matches.slice(0, 60).map(car => <CarCard key={car.id} car={car} badge={fits(car) ? 'Fits your search' : 'Close match'} highlight={fits(car)} reason={reason(car, picked, limit, limited)} />)}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <h3>No exact match this time.</h3>
+            <p>Try widening your budget or removing a priority. The closest cars will stay ready to compare.</p>
+            <button type="button" className="arrow-link" onClick={() => window.location.assign('/')}>Clear search</button>
+          </div>
+        )}
+      </section>
     </>
+  );
+}
+
+type AdvValues = { minYear: string; maxYear: string; maxKm: string; body: string; fuel: string; drivetrain: string; transmission: string };
+type AdvSetters = { [K in keyof AdvValues as `set${Capitalize<K>}`]: (value: string) => void };
+
+function AdvancedFilters({ years, values, set }: { years: number[]; values: AdvValues; set: AdvSetters }) {
+  return (
+    <div id="finder-adv" className="finder-adv fade" aria-label="Advanced filters" role="group">
+      <label>Year from<select value={values.minYear} onChange={e => set.setMinYear(e.target.value)}><option value="">Any year</option>{years.map(v => <option key={v} value={v}>{v}</option>)}</select></label>
+      <label>Year to<select value={values.maxYear} onChange={e => set.setMaxYear(e.target.value)}><option value="">Any year</option>{years.map(v => <option key={v} value={v}>{v}</option>)}</select></label>
+      <label>Max kilometres<select value={values.maxKm} onChange={e => set.setMaxKm(e.target.value)}><option value="">Any mileage</option>{[50000, 100000, 150000, 200000].map(v => <option key={v} value={v}>{num(v)} km</option>)}</select></label>
+      <label>Body type<select value={values.body} onChange={e => set.setBody(e.target.value)}><option value="">Any body</option>{BODIES.map(v => <option key={v} value={v}>{v}</option>)}</select></label>
+      <label>Fuel<select value={values.fuel} onChange={e => set.setFuel(e.target.value)}><option value="">Any fuel</option>{FUELS.map(v => <option key={v} value={v}>{v}</option>)}</select></label>
+      <label>Drivetrain<select value={values.drivetrain} onChange={e => set.setDrivetrain(e.target.value)}><option value="">Any drivetrain</option>{DRIVES.map(v => <option key={v} value={v}>{v}</option>)}</select></label>
+      <label>Transmission<select value={values.transmission} onChange={e => set.setTransmission(e.target.value)}><option value="">Any</option><option value="Automatic">Automatic</option><option value="Manual">Manual</option></select></label>
+    </div>
   );
 }
