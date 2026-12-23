@@ -5,7 +5,7 @@ import { connected } from './supabase/env';
 import { samples } from './samples';
 import type { Car } from './types';
 
-const PUBLIC = 'id,dealer_id,status,vin,year,make,model,trim,km,body,drivetrain,fuel,transmission,colour,seats,cash_price,finance_price,finance_apr,finance_term,description,history_url,tires,brakes,battery,history,safety_fee,safety_included,tires_status,brakes_status,battery_status,tires_cost,brakes_cost,battery_cost,features,photos,published_at,sold_at,created_at,dealers(name,omvic,city)';
+const PUBLIC = 'id,dealer_id,status,vin,year,make,model,trim,km,body,drivetrain,fuel,transmission,colour,seats,cash_price,finance_price,finance_apr,finance_term,description,history_url,tires,brakes,battery,history,safety_fee,safety_included,tires_status,brakes_status,battery_status,features,photos,published_at,sold_at,created_at,dealers(name,omvic,city)';
 export const demoInventoryEnabled = process.env.NODE_ENV !== 'production' || process.env.VERCEL_ENV === 'preview';
 const demoIds = new Set(samples.map(car => car.id));
 

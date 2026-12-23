@@ -164,7 +164,7 @@ export async function saveCar(id: string, c: Car): Promise<Result> {
     tires: t(c.tires, 160), brakes: t(c.brakes, 160), battery: t(c.battery, 160), history: t(c.history, 300),
     safety_fee: amount(c.safety_fee), safety_included: c.safety_included === true,
     tires_status: grade(c.tires_status), brakes_status: grade(c.brakes_status), battery_status: grade(c.battery_status),
-    tires_cost: amount(c.tires_cost), brakes_cost: amount(c.brakes_cost), battery_cost: amount(c.battery_cost), photos, features,
+    photos, features,
   }).eq('id', id).eq('dealer_id', dealer.id).select('id');
   if (error) return { ok: false, message: say(error) };
   if (!data.length) return { ok: false, message: 'That car isn\u2019t yours to edit.' };

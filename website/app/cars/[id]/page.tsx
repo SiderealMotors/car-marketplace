@@ -36,10 +36,10 @@ export default async function CarPage({ params }: Props) {
   const drop = prices.length > 1 ? prices[prices.length - 2].price - prices[prices.length - 1].price : 0;
   const facts = [['Kilometres', num(car.km ?? 0)], ['Body', car.body], ['Drivetrain', car.drivetrain], ['Fuel', car.fuel], ['Transmission', car.transmission], ['Colour', car.colour], ['Seats', car.seats], ['VIN', car.vin]].filter(f => f[1]);
   const wearItems = [
-    { label: 'Tires', note: car.tires, grade: car.tires_status, cost: car.tires_cost },
-    { label: 'Brakes', note: car.brakes, grade: car.brakes_status, cost: car.brakes_cost },
-    { label: 'Battery', note: car.battery, grade: car.battery_status, cost: car.battery_cost },
-  ].filter(item => item.note || item.grade || item.cost !== null);
+    { label: 'Tires', note: car.tires, grade: car.tires_status },
+    { label: 'Brakes', note: car.brakes, grade: car.brakes_status },
+    { label: 'Battery', note: car.battery, grade: car.battery_status },
+  ].filter(item => item.note || item.grade);
   const ld = { '@context': 'https://schema.org', '@type': 'Car', name, url: `${siteUrl}/cars/${car.id}`, brand: car.make, model: car.model, vehicleModelDate: String(car.year), mileageFromOdometer: { '@type': 'QuantitativeValue', value: car.km, unitCode: 'KMT' }, vehicleIdentificationNumber: car.vin ?? undefined, image: car.photos.map(p => photoUrl(p.path)), itemCondition: 'https://schema.org/UsedCondition', offers: { '@type': 'Offer', price: cash, priceCurrency: 'CAD', availability: 'https://schema.org/InStock' } };
   return (
     <>
