@@ -5,6 +5,7 @@ import { fal } from '@fal-ai/client';
 import sharp from 'sharp';
 import { requireDealer, requireUser, userDb } from '@/lib/supabase/server';
 import { BODIES, DRIVETRAINS, FEATURES, FUELS, TRANSMISSIONS, type Car, type CarStatus } from '@/lib/types';
+import { resolveCanadianPostalCode } from '@/lib/nearby';
 
 export type Result = { ok: boolean; message: string };
 type DbError = { code?: string; message: string };
@@ -38,11 +39,13 @@ export async function signOut() { await (await userDb()).auth.signOut(); redirec
 export async function join(_: Result | null, f: FormData): Promise<Result> {
   const { db, user } = await requireUser();
   const row = { name: text(f, 'name'), omvic: text(f, 'omvic'), city: text(f, 'city') }, phone = text(f, 'phone');
+  const postalCode = resolveCanadianPostalCode(text(f, 'postalCode'));
   if (row.name.length < 2 || row.omvic.length < 4 || row.city.length < 2 || phone.replace(/\D/g, '').length < 10) return { ok: false, message: 'Fill in every box. The phone number needs its area code.' };
+  if (!postalCode) return { ok: false, message: 'Enter a valid Canadian dealership postal code.' };
   let { data } = await db.from('dealers').select('id').eq('owner', user.id).maybeSingle();
   if (data) { const { error } = await db.from('dealers').update(row).eq('id', data.id); if (error) return { ok: false, message: say(error) }; }
   else { const r = await db.from('dealers').insert({ ...row, owner: user.id }).select('id').single(); if (r.error) return { ok: false, message: say(r.error) }; data = r.data; }
-  const { error } = await db.from('dealer_private').upsert({ dealer_id: data!.id, phone, email: user.email });
+  const { error } = await db.from('dealer_private').upsert({ dealer_id: data!.id, phone, email: user.email, ...postalCode });
   if (error) return { ok: false, message: say(error) };
   redirect('/portal');
 }
@@ -201,12 +204,14 @@ export async function answerRequest(f: FormData) {
 export async function saveDealerSettings(_: Result | null, f: FormData): Promise<Result> {
   const { db, dealer } = await requireDealer();
   const city = text(f, 'city'), phone = text(f, 'phone');
+  const postalCode = resolveCanadianPostalCode(text(f, 'postalCode'));
   if (city.length < 2 || city.length > 60) return { ok: false, message: 'Enter a city between 2 and 60 characters.' };
   if (phone.length > 30 || phone.replace(/\D/g, '').length < 10) return { ok: false, message: 'Enter a phone number with its area code.' };
+  if (!postalCode) return { ok: false, message: 'Enter a valid Canadian dealership postal code.' };
 
   const { error: dealerError } = await db.from('dealers').update({ city }).eq('id', dealer.id);
   if (dealerError) return { ok: false, message: say(dealerError) };
-  const { error: privateError } = await db.from('dealer_private').update({ phone }).eq('dealer_id', dealer.id);
+  const { error: privateError } = await db.from('dealer_private').update({ phone, ...postalCode }).eq('dealer_id', dealer.id);
   if (privateError) return { ok: false, message: say(privateError) };
 
   revalidatePath('/portal'); revalidatePath('/portal/settings'); revalidatePath('/dealers');

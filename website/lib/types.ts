@@ -13,6 +13,7 @@ export type Car = {
   tires_status: ConditionGrade | null; brakes_status: ConditionGrade | null; battery_status: ConditionGrade | null;
   features: Feature[]; photos: Photo[]; published_at: string | null; sold_at: string | null; created_at: string;
   dealers?: Pick<Dealer, 'name' | 'omvic' | 'city'> | null;
+  distanceKm?: number;
 };
 export type VisitRequest = { id: string; car_id: string; name: string; contact: string; day: string; part: string; message: string; status: 'new' | 'confirmed' | 'declined'; created_at: string };
 export type PriceReport = { id: string; car_id: string; advertised: number; quoted: number; note: string; contact?: string; status: 'open' | 'asked' | 'closed'; dealer_reply: string | null; created_at: string };

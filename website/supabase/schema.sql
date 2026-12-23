@@ -28,7 +28,14 @@ create table public.dealers (
 create table public.dealer_private (
   dealer_id uuid primary key references public.dealers(id) on delete cascade,
   phone text not null check (char_length(phone) between 7 and 30),
-  email text not null check (email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' and char_length(email) <= 200)
+  email text not null check (email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' and char_length(email) <= 200),
+  postal_code text check (postal_code is null or postal_code ~ '^[ABCEGHJ-NPRSTVXY][0-9][ABCEGHJ-NPRSTVXY] [0-9][ABCEGHJ-NPRSTVXY][0-9]$'),
+  latitude double precision,
+  longitude double precision,
+  check (
+    (postal_code is null and latitude is null and longitude is null)
+    or (postal_code is not null and latitude is not null and longitude is not null and latitude between -90 and 90 and longitude between -180 and 180)
+  )
 );
 
 create table public.cars (

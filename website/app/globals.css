@@ -139,6 +139,29 @@ body{font-family:var(--font),Arial,sans-serif}
 .buyer-need-chips .chip:hover{border-color:var(--beam)}
 .buyer-need-chips .chip[aria-pressed=true]{background:var(--beam);border-color:var(--beam);color:var(--night)}
 .buyer-search-hint{padding:0 26px 20px}
+.buyer-search-form{display:flex;flex-direction:column}
+.buyer-primary-grid{display:grid;grid-template-columns:minmax(180px,1.2fr) minmax(110px,.55fr) minmax(140px,.8fr) minmax(140px,.8fr) minmax(200px,1.2fr);align-items:stretch}
+.buyer-filter-field{display:flex;min-width:0;flex-direction:column;gap:7px;color:var(--soft-d);font-size:14px}
+.buyer-primary-grid>.buyer-filter-field{padding:20px 22px;border-bottom:1px solid var(--line-d)}
+.buyer-filter-field input,.buyer-filter-field select{width:100%;min-height:48px;padding:9px 12px;border:1px solid var(--line-d);border-radius:6px;background:var(--night);color:var(--pale);color-scheme:dark}
+.buyer-filter-field input::placeholder{color:var(--soft-d)}
+.buyer-filter-field small{color:var(--soft-d);font-size:12px;line-height:1.4}
+.buyer-search-budget>span{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:20px}
+.buyer-search-budget strong{color:var(--pale);font-size:15px;font-weight:500;white-space:nowrap}
+.buyer-search-budget input[type=range]{height:34px;padding:0;border:0;background:transparent;accent-color:var(--beam)}
+.buyer-search-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:16px 24px 0}
+.buyer-search-submit,.buyer-search-clear{min-height:44px}
+.buyer-advanced{padding:18px 24px 20px;border-bottom:1px solid var(--line-d)}
+.buyer-advanced summary{display:flex;align-items:center;gap:12px;min-height:28px;color:var(--pale);cursor:pointer;list-style:none}
+.buyer-advanced summary::-webkit-details-marker{display:none}
+.buyer-advanced summary:after{margin-left:auto;color:var(--beam);font-size:20px;content:'+'}
+.buyer-advanced[open] summary:after{content:'−'}
+.buyer-advanced summary strong{font-weight:550}
+.buyer-advanced summary span{color:var(--soft-d);font-size:14px}
+.buyer-advanced-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:18px}
+.buyer-needs{min-width:0;margin:16px 24px 0;padding:16px;border:1px solid var(--line-d);border-radius:7px;background:var(--night)}
+.buyer-needs legend{padding-inline:4px}
+.buyer-search-feedback{min-height:24px;padding:14px 24px 20px;color:var(--soft-d);font-size:14px;line-height:1.5}
 .buyer-vehicle-stage{position:relative;display:flex;align-items:flex-end;min-height:clamp(220px,35vw,400px);overflow:hidden;isolation:isolate}
 .buyer-vehicle-stage:after{position:absolute;z-index:-1;inset:25% 0 0;content:"";background:linear-gradient(180deg,transparent,var(--night) 100%)}
 .buyer-vehicle-stage img{position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%;mask-image:linear-gradient(180deg,#000 72%,transparent 100%)}
@@ -163,13 +186,18 @@ table{color:var(--pale)}th,td{border-color:var(--line-d)}
 footer,footer.dark{border-color:var(--line-d);color:var(--soft-d)}
  .demo{background:var(--beam);color:var(--night)}
 .demo-inventory-note{margin-top:10px;padding:10px 14px;border:1px solid var(--line-d);border-radius:7px;color:var(--soft-d);font-size:14px}
+@media(max-width:900px){.buyer-primary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.buyer-search-budget{grid-column:1/-1}.buyer-advanced-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){
   .wrap{padding-inline:20px}
   .buyer-search-content{gap:24px;padding-block:34px 8px}
-  .buyer-search-controls{grid-template-columns:1fr}
-  .buyer-query-block{border-right:0;border-bottom:1px solid var(--line-d)}
-  .buyer-query-block,.buyer-budget{padding:18px 20px}
-  .buyer-needs{padding:0 20px 20px}
+  .buyer-primary-grid{grid-template-columns:1fr}
+  .buyer-search-budget{grid-column:auto}
+  .buyer-primary-grid>.buyer-filter-field{padding:16px 20px}
+  .buyer-search-actions{padding-inline:20px}
+  .buyer-advanced{padding-inline:20px}
+  .buyer-advanced-fields{grid-template-columns:1fr}
+  .buyer-needs{margin:16px 20px 0;padding:14px}
+  .buyer-search-feedback{padding-inline:20px}
   .buyer-search-panel{gap:18px}
   .buyer-stage-caption{align-items:flex-start;flex-direction:column;gap:4px;padding-block:18px}
   .buyer-vehicle-stage{min-height:250px}
@@ -181,6 +209,8 @@ footer,footer.dark{border-color:var(--line-d);color:var(--soft-d)}
   .top{align-items:flex-start;gap:4px 12px}
   .top nav{gap:0 16px;font-size:14px}
   .buyer-need-chips .chip{min-height:40px;padding-inline:12px;font-size:14px}
+  .buyer-advanced summary{align-items:flex-start;flex-wrap:wrap;gap:4px 10px}
+  .buyer-search-actions .btn{flex:1 1 100%}
   .inventory-search-form{grid-template-columns:1fr}
   .inventory-search-form .inventory-filter-field:first-child{grid-column:auto}
 }
