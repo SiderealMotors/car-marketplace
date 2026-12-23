@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { CarCard } from '@/components/CarCard';
 import { Foot, Top } from '@/components/Chrome';
 import { isDemoInventory, liveCars } from '@/lib/cars';
-import { carName, money, num, photoUrl } from '@/lib/format';
 import { total } from '@/lib/search';
 import { site } from '@/lib/site';
 import type { Car } from '@/lib/types';
@@ -60,7 +60,7 @@ export default async function BrowseCars({ searchParams }: Props) {
 
   return (
     <>
-      <Top><Link href="/">Search</Link><Link href="/dealers">For dealers</Link></Top>
+      <Top><Link href="/">Search</Link><Link href="/dealers">For dealers</Link><Link className="btn" href="/dealers">List your cars</Link></Top>
       <main className="wrap inventory-page">
         <header className="inventory-intro">
           <p className="eyebrow">Plainlot inventory</p>
@@ -78,18 +78,8 @@ export default async function BrowseCars({ searchParams }: Props) {
         </form>
         <p className="inventory-summary soft" aria-live="polite">{results.length} {results.length === 1 ? 'car' : 'cars'} found{results.length ? ` · Showing ${((page - 1) * pageSize) + 1}–${Math.min(page * pageSize, results.length)}` : ''}</p>
         {cars.length ? <>
-          <div className="inventory-grid">
-            {cars.map(car => (
-              <Link className="inventory-card" href={`/cars/${car.id}`} key={car.id}>
-                {car.photos[0] && <img src={photoUrl(car.photos[0].path, true)} alt={carName(car)} loading="lazy" />}
-                <div className="inventory-card-body">
-                  <span className="inventory-card-name">{carName(car)}</span>
-                  <span className="inventory-card-meta">{[car.km != null ? `${num(car.km)} km` : null, car.body, car.dealers?.city].filter(Boolean).join(' · ')}</span>
-                  <span className="inventory-card-price">{money(total(car))} <span className="inventory-card-meta">with {site.taxLabel}</span></span>
-                  <span className="inventory-card-meta">{money(car.cash_price ?? 0)} cash · fees included</span>
-                </div>
-              </Link>
-            ))}
+          <div className="car-grid">
+            {cars.map(car => <CarCard key={car.id} car={car} />)}
           </div>
           {pageCount > 1 && <nav className="inventory-pagination" aria-label="Inventory pages">
             {page > 1 ? <Link className="btn line" href={hrefFor(values, page - 1)}>Previous</Link> : <span />}

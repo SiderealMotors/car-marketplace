@@ -1,32 +1,17 @@
 'use client';
-import Link from 'next/link';
+import Image from 'next/image';
 import { useActionState, useMemo, useState } from 'react';
 import { searchNearby, type NearbySearchState } from '@/app/nearby-actions';
 import type { Car } from '@/lib/types';
-import { carName, money, num, photoUrl } from '@/lib/format';
+import { money, num } from '@/lib/format';
 import { NEEDS, rank, reason, total, type Filter, type Need } from '@/lib/search';
 import { site } from '@/lib/site';
-
-function BuyerCarCard({ car, isMatch, reasonText }: { car: Car; isMatch: boolean; reasonText: string }) {
-  const photo = car.photos[0];
-  return (
-    <Link href={`/cars/${car.id}`} className="buyer-car-card">
-      <div className="buyer-car-image">
-        {photo ? <img src={photoUrl(photo.path, true)} alt={carName(car)} loading="lazy" /> : <span>Photos coming soon</span>}
-        <span className="buyer-car-fit">{isMatch ? 'Fits your brief' : 'Closest fit'}</span>
-      </div>
-      <div className="buyer-car-body">
-        <div className="buyer-car-title-row"><h3>{carName(car)}</h3><span className="buyer-car-year">{car.year}</span></div>
-        <p className="buyer-car-specs">{[car.km != null ? `${num(car.km)} km` : null, car.body, car.drivetrain, car.distanceKm != null ? `About ${car.distanceKm} km away` : car.dealers?.city].filter(Boolean).join(' · ')}</p>
-        <p className="buyer-car-reason">{reasonText}</p>
-        <div className="buyer-car-price"><span>Total with {site.taxLabel}</span><strong className="num">{money(total(car))}</strong></div>
-        <p className="buyer-car-cash">{money(car.cash_price ?? 0)} cash · dealer fees included</p>
-      </div>
-    </Link>
-  );
-}
+import { CarCard } from './CarCard';
 
 const emptyNearbyState: NearbySearchState = { location: null, error: null };
+const BODIES = ['SUV', 'Sedan', 'Hatchback', 'Truck', 'Van', 'Wagon', 'Coupe', 'Convertible'];
+const FUELS = ['Gas', 'Diesel', 'Hybrid', 'Plug-in hybrid', 'Electric'];
+const DRIVES = ['AWD', '4WD', 'FWD', 'RWD'];
 
 export function Search({ cars, demoInventory }: { cars: Car[]; demoInventory: boolean }) {
   const { floor, ceil } = useMemo(() => {
@@ -49,6 +34,7 @@ export function Search({ cars, demoInventory }: { cars: Car[]; demoInventory: bo
   const [transmission, setTransmission] = useState('');
   const [picked, setPicked] = useState<Need[]>([]);
   const [chosenLimit, setChosenLimit] = useState<number | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const limit = chosenLimit ?? ceil;
   const step = Math.max(500, Math.round((ceil - floor) / 60 / 500) * 500);
   const limited = limit < ceil;
@@ -82,111 +68,135 @@ export function Search({ cars, demoInventory }: { cars: Car[]; demoInventory: bo
     : { good: [] as Car[], near: [] as Car[], fits: () => false };
   const matches = good.length ? [...good] : [...near];
   if (nearbyState.location) matches.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+  const toggleNeed = (id: Need) => setPicked(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+  const feedback = nearbyState.error
+    ? `${nearbyState.error} ${nearbyState.location ? 'Your previous nearby results remain selected.' : 'Showing all inventory.'}`
+    : nearbyState.location
+      ? `Showing listings within ${nearbyState.location.radiusKm} km of ${nearbyState.location.postalCode}. Distances are approximate.`
+      : 'Results update as you choose. Add a postal code to sort by distance.';
 
   return (
     <>
-      <section className="buyer-search-hero dark">
-        <div className="wrap buyer-search-content">
-          <div className="buyer-search-intro">
-            <p className="eyebrow">The smarter way to shop</p>
-            <h1>Find the right car. See the real price.</h1>
+      <section className="wrap hx" aria-labelledby="hero-title">
+        <div className="hx-stage">
+          <Image src="/brand/hero.png" alt="" fill priority sizes="(max-width: 1320px) 100vw, 1320px" />
+          <div className="hx-copy">
+            <span className="hx-pill"><b>New</b>Every price includes dealer fees</span>
+            <h1 id="hero-title">Every dealer. Every car. <em>One honest price.</em></h1>
+            <p className="hx-lede">Search used cars from registered Ontario dealers and see the real all-in total, with {site.taxLabel}, before you ever leave home.</p>
           </div>
-          <div className="buyer-search-panel">
-            {cars.length ? <form action={nearbyAction} className="buyer-search-form">
-              <div className="buyer-primary-grid">
-                <label className="buyer-filter-field">
+        </div>
+
+        <div className="finder">
+          {cars.length ? (
+            <form action={nearbyAction}>
+              <div className="finder-row">
+                <label className="finder-cell">
                   <span>Postal code</span>
-                  <input name="postalCode" value={postalCode} onChange={event => setPostalCode(event.target.value.toUpperCase())} maxLength={7} autoComplete="postal-code" placeholder="e.g., M5V 2T6" />
-                  <small>Used only for this search; not saved.</small>
+                  <input name="postalCode" value={postalCode} onChange={event => setPostalCode(event.target.value.toUpperCase())} maxLength={7} autoComplete="postal-code" placeholder="M5V 2T6" aria-describedby="finder-feedback" />
                 </label>
-                <label className="buyer-filter-field">
+                <label className="finder-cell">
                   <span>Within</span>
                   <select name="radius" value={radiusKm} onChange={event => setRadiusKm(Number(event.target.value))}>
                     <option value={25}>25 km</option><option value={50}>50 km</option><option value={100}>100 km</option>
                   </select>
                 </label>
-                <label className="buyer-filter-field">
+                <label className="finder-cell">
                   <span>Make</span>
                   <select value={make} onChange={event => { setMake(event.target.value); setModel(''); }}>
                     <option value="">Any make</option>{makes.map(value => <option key={value} value={value}>{value}</option>)}
                   </select>
                 </label>
-                <label className="buyer-filter-field">
+                <label className="finder-cell">
                   <span>Model</span>
                   <select value={model} onChange={event => setModel(event.target.value)} disabled={!models.length}>
                     <option value="">Any model</option>{models.map(value => <option key={value} value={value}>{value}</option>)}
                   </select>
                 </label>
-                <label className="buyer-filter-field buyer-search-budget">
-                  <span><span>Maximum total price</span><strong className="num">{limited ? money(limit) : 'No limit'}</strong></span>
-                  <input type="range" min={floor} max={ceil} step={step} value={limit} aria-label={`Maximum total price ${limited ? money(limit) : 'no limit'}`} onChange={event => setChosenLimit(Number(event.target.value))} />
+                <label className="finder-cell finder-budget">
+                  <span>Max all-in price<strong className="num">{limited ? money(limit) : 'Any'}</strong></span>
+                  <input type="range" min={floor} max={ceil} step={step} value={limit} aria-valuetext={limited ? money(limit) : 'No limit'} onChange={event => setChosenLimit(Number(event.target.value))} />
                 </label>
-              </div>
-              <div className="buyer-search-actions">
-                <button className="btn buyer-search-submit" type="submit" disabled={nearbyBusy || !postalCode.trim()}>{nearbyBusy ? 'Finding nearby cars' : nearbyState.location ? 'Update nearby search' : 'Find nearby cars'}</button>
-                {nearbyState.location && <button className="btn line buyer-search-clear" type="submit" name="clearNearby" value="1" disabled={nearbyBusy} onClick={() => setPostalCode('')}>Clear location</button>}
-              </div>
-              <details className="buyer-advanced">
-                <summary><strong>Advanced</strong><span>{advancedCount ? `${advancedCount} filters active` : 'Year, mileage, body and powertrain'}</span></summary>
-                <div className="buyer-advanced-fields">
-                  <label className="buyer-filter-field"><span>Year from</span><select value={minYear} onChange={event => setMinYear(event.target.value)}><option value="">Any year</option>{years.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-                  <label className="buyer-filter-field"><span>Year to</span><select value={maxYear} onChange={event => setMaxYear(event.target.value)}><option value="">Any year</option>{years.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-                  <label className="buyer-filter-field"><span>Maximum mileage</span><select value={maxKm} onChange={event => setMaxKm(event.target.value)}><option value="">Any mileage</option><option value="50000">50,000 km</option><option value="100000">100,000 km</option><option value="150000">150,000 km</option><option value="200000">200,000 km</option></select></label>
-                  <label className="buyer-filter-field"><span>Body type</span><select value={body} onChange={event => setBody(event.target.value)}><option value="">Any body type</option>{['SUV', 'Sedan', 'Hatchback', 'Truck', 'Van', 'Wagon', 'Coupe', 'Convertible'].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-                  <label className="buyer-filter-field"><span>Fuel</span><select value={fuel} onChange={event => setFuel(event.target.value)}><option value="">Any fuel</option>{['Gas', 'Diesel', 'Hybrid', 'Plug-in hybrid', 'Electric'].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-                  <label className="buyer-filter-field"><span>Drivetrain</span><select value={drivetrain} onChange={event => setDrivetrain(event.target.value)}><option value="">Any drivetrain</option>{['AWD', '4WD', 'FWD', 'RWD'].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-                  <label className="buyer-filter-field"><span>Transmission</span><select value={transmission} onChange={event => setTransmission(event.target.value)}><option value="">Any transmission</option><option value="Automatic">Automatic</option><option value="Manual">Manual</option></select></label>
+                <div className="finder-go">
+                  {nearbyState.location && <button className="btn line" type="submit" name="clearNearby" value="1" disabled={nearbyBusy} onClick={() => setPostalCode('')}>Clear</button>}
+                  <button className="btn" type="submit" disabled={nearbyBusy || !postalCode.trim()}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                    {nearbyBusy ? 'Searching' : nearbyState.location ? 'Update' : 'Search nearby'}
+                  </button>
                 </div>
-              </details>
-              <fieldset className="buyer-needs">
-                <legend>It has to be good for</legend>
-                <div className="buyer-need-chips">{NEEDS.map(need => <button key={need.id} type="button" className="chip" aria-pressed={picked.includes(need.id)} onClick={() => setPicked(current => current.includes(need.id) ? current.filter(item => item !== need.id) : [...current, need.id])}>{need.label}</button>)}</div>
-              </fieldset>
-              <p className="buyer-search-feedback" role="status" aria-live="polite">
-                {nearbyState.error ? `${nearbyState.error} ${nearbyState.location ? 'Your previous nearby results remain selected.' : 'Showing all inventory.'}` : nearbyState.location ? `Showing listings within ${nearbyState.location.radiusKm} km of ${nearbyState.location.postalCode}. Distances are approximate postal-area estimates.` : 'Choose your vehicle priorities; use Advanced for additional filters.'}
-              </p>
-            </form> : <p className="buyer-query-empty">Search opens as soon as the first car is listed.</p>}
-          </div>
-          <div className="buyer-vehicle-stage" aria-label="A closer look at your next car">
-            <img src="/samples/a4.webp" alt="Sleek silver car against a dark studio background" fetchPriority="high" />
-            <div className="buyer-stage-caption"><span>Better decisions start here.</span><Link href="/cars">Explore the inventory <span aria-hidden="true">↗</span></Link></div>
-          </div>
+              </div>
+
+              <div className="finder-sub">
+                <fieldset className="finder-needs">
+                  <legend>Good for</legend>
+                  {NEEDS.map(need => <button key={need.id} type="button" className="chip" aria-pressed={picked.includes(need.id)} onClick={() => toggleNeed(need.id)}>{need.label}</button>)}
+                </fieldset>
+                <button type="button" className="finder-toggle" aria-expanded={moreOpen} aria-controls="finder-adv" onClick={() => setMoreOpen(open => !open)}>
+                  More filters{advancedCount > 0 && <b>{advancedCount}</b>}
+                </button>
+              </div>
+              {moreOpen && <AdvancedFilters
+                years={years}
+                values={{ minYear, maxYear, maxKm, body, fuel, drivetrain, transmission }}
+                set={{ setMinYear, setMaxYear, setMaxKm, setBody, setFuel, setDrivetrain, setTransmission }}
+              />}
+              <p id="finder-feedback" className={nearbyState.error ? 'finder-feedback bad' : 'finder-feedback'} role="status" aria-live="polite">{feedback}</p>
+            </form>
+          ) : <p className="finder-empty">Search opens as soon as the first car is listed.</p>}
         </div>
       </section>
-      <section className="wrap buyer-results" aria-label="Car search results">
-        <div className="buyer-results-heading">
+
+      <section className="wrap section" aria-labelledby="results-title">
+        <div className="results-head">
           <div>
-            <p className="eyebrow">{demoInventory ? 'Sample inventory · preview only' : 'Live inventory'}</p>
-            <h2>{nearbyState.location ? 'Cars near you' : cars.length ? (good.length ? 'Cars that fit' : 'Closest matches') : 'Your search starts here'}</h2>
+            <p className="eyebrow">{demoInventory ? 'Sample inventory, preview only' : 'Live inventory'}</p>
+            <h2 id="results-title">{nearbyState.location ? 'Cars near you' : cars.length ? (good.length ? 'Cars that fit' : 'Closest matches') : 'Your search starts here'}</h2>
           </div>
-          {cars.length > 0 && <div className="buyer-results-meta" aria-live="polite">{nearbyState.location ? `${nearbyCars.length} within ${nearbyState.location.radiusKm} km` : good.length ? `${good.length} ${good.length === 1 ? 'match' : 'matches'}` : `Showing ${matches.length} closest ${matches.length === 1 ? 'option' : 'options'}`}<span>{nearbyState.location ? 'Sorted by distance' : 'Sorted by total price'}</span></div>}
+          {cars.length > 0 && <div className="results-meta" aria-live="polite">
+            {nearbyState.location ? `${nearbyCars.length} within ${nearbyState.location.radiusKm} km` : good.length ? `${good.length} ${good.length === 1 ? 'match' : 'matches'}` : `${matches.length} closest ${matches.length === 1 ? 'option' : 'options'}`}
+            <span>{nearbyState.location ? 'Sorted by distance' : 'Sorted by all-in price'}</span>
+          </div>}
         </div>
         {cars.length === 0 ? (
-          <div className="buyer-empty-state">
-            <span className="buyer-empty-index">01 / Inventory</span>
+          <div className="empty-state">
             <h3>No cars listed just yet.</h3>
-            <p>When a dealer publishes a car, it will appear here with its full cash price and {site.taxLabel} total. No sample listings, no guesswork.</p>
-            <Link href="/dealers" className="buyer-empty-link">Are you a dealer? List a car <span aria-hidden="true">↗</span></Link>
+            <p>When a dealer publishes a car, it appears here with its full cash price and {site.taxLabel} total.</p>
+            <a href="/dealers" className="arrow-link">Are you a dealer? List a car</a>
           </div>
         ) : nearbyState.location && nearbyCars.length === 0 ? (
-          <div className="buyer-empty-state">
-            <span className="buyer-empty-index">Nearby / {nearbyState.location.radiusKm} km</span>
+          <div className="empty-state">
             <h3>No cars within {nearbyState.location.radiusKm} km yet.</h3>
-            <p>{demoInventory ? 'Sample listings do not include dealer locations, so nearby search only shows live inventory.' : 'Nearby results appear when dealers add a private postal code. Dealer codes are never shown; distances are approximate.'}</p>
+            <p>{demoInventory ? 'Sample listings do not include dealer locations, so nearby search only shows live inventory.' : 'Try a wider radius. Nearby results appear when dealers add a private postal code, and distances are approximate.'}</p>
           </div>
         ) : matches.length ? (
-          <div className="buyer-results-grid">
-            {matches.slice(0, 60).map(car => <BuyerCarCard key={car.id} car={car} isMatch={fits(car)} reasonText={reason(car, picked, limit, limited)} />)}
+          <div className="car-grid">
+            {matches.slice(0, 60).map(car => <CarCard key={car.id} car={car} badge={fits(car) ? 'Fits your search' : 'Close match'} highlight={fits(car)} reason={reason(car, picked, limit, limited)} />)}
           </div>
         ) : (
-          <div className="buyer-empty-state">
-            <span className="buyer-empty-index">Refine / Search</span>
+          <div className="empty-state">
             <h3>No exact match this time.</h3>
-            <p>Try widening your budget or removing a priority. The closest available cars will stay ready to compare.</p>
-            <button type="button" className="buyer-empty-link" onClick={() => window.location.assign('/')}>Clear search <span aria-hidden="true">↗</span></button>
+            <p>Try widening your budget or removing a priority. The closest cars will stay ready to compare.</p>
+            <button type="button" className="arrow-link" onClick={() => window.location.assign('/')}>Clear search</button>
           </div>
         )}
       </section>
     </>
+  );
+}
+
+type AdvValues = { minYear: string; maxYear: string; maxKm: string; body: string; fuel: string; drivetrain: string; transmission: string };
+type AdvSetters = { [K in keyof AdvValues as `set${Capitalize<K>}`]: (value: string) => void };
+
+function AdvancedFilters({ years, values, set }: { years: number[]; values: AdvValues; set: AdvSetters }) {
+  return (
+    <div id="finder-adv" className="finder-adv fade" aria-label="Advanced filters" role="group">
+      <label>Year from<select value={values.minYear} onChange={e => set.setMinYear(e.target.value)}><option value="">Any year</option>{years.map(v => <option key={v} value={v}>{v}</option>)}</select></label>
+      <label>Year to<select value={values.maxYear} onChange={e => set.setMaxYear(e.target.value)}><option value="">Any year</option>{years.map(v => <option key={v} value={v}>{v}</option>)}</select></label>
+      <label>Max kilometres<select value={values.maxKm} onChange={e => set.setMaxKm(e.target.value)}><option value="">Any mileage</option>{[50000, 100000, 150000, 200000].map(v => <option key={v} value={v}>{num(v)} km</option>)}</select></label>
+      <label>Body type<select value={values.body} onChange={e => set.setBody(e.target.value)}><option value="">Any body</option>{BODIES.map(v => <option key={v} value={v}>{v}</option>)}</select></label>
+      <label>Fuel<select value={values.fuel} onChange={e => set.setFuel(e.target.value)}><option value="">Any fuel</option>{FUELS.map(v => <option key={v} value={v}>{v}</option>)}</select></label>
+      <label>Drivetrain<select value={values.drivetrain} onChange={e => set.setDrivetrain(e.target.value)}><option value="">Any drivetrain</option>{DRIVES.map(v => <option key={v} value={v}>{v}</option>)}</select></label>
+      <label>Transmission<select value={values.transmission} onChange={e => set.setTransmission(e.target.value)}><option value="">Any</option><option value="Automatic">Automatic</option><option value="Manual">Manual</option></select></label>
+    </div>
   );
 }

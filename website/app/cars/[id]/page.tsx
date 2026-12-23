@@ -47,16 +47,22 @@ export default async function CarPage({ params }: Props) {
       {!demo && <CountView id={car.id} />}
       <Top><Link href="/cars">Browse cars</Link><Link href="/">Search</Link></Top>
       <main>
-        <div className="dark">
-          <Gallery photos={car.photos} name={name} features={car.features}>
-            <div className="row between end" style={{ gap: '20px 40px', paddingTop: 14 }}>
-              <div className="grow"><h1>{name}</h1><p className="soft" style={{ marginTop: 8, fontSize: 17 }}>{[`${num(car.km ?? 0)} km`, drive(car.drivetrain), car.dealers?.city && `in ${car.dealers.city}`].filter(Boolean).join(', ')}</p></div>
-              <div className="small"><div className="soft">Cash price, fees included</div><div className="num" style={{ fontSize: 40, lineHeight: 1.15, fontWeight: 500, letterSpacing: '-.03em' }}>{money(cash)}</div><div className="soft num">{money(withTax(cash))} with {site.taxLabel}. Licensing extra.</div></div>
-              {car.finance_price && <div className="small"><div className="soft">With dealer&rsquo;s loan only</div><div className="num" style={{ fontSize: 40, lineHeight: 1.15, fontWeight: 500, letterSpacing: '-.03em' }}>{money(car.finance_price)}</div><div className="soft num">{car.finance_apr !== null ? `${Number(car.finance_apr).toFixed(2)}% APR` : 'APR not listed'}{car.finance_term ? ` · ${car.finance_term} months` : ' · loan length not listed'}, plus tax</div></div>}
+        <div className="wrap detail">
+          <nav className="crumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span aria-hidden="true">/</span><Link href="/cars">Browse cars</Link><span aria-hidden="true">/</span><span aria-current="page">{name}</span></nav>
+        </div>
+        <Gallery photos={car.photos} name={name} features={car.features}>
+          <div className="detail-head">
+            <div className="grow">
+              <h1>{name}</h1>
+              <div className="detail-sub">{[`${num(car.km ?? 0)} km`, drive(car.drivetrain), car.fuel, car.dealers?.city].filter(Boolean).map(item => <span key={String(item)}>{item}</span>)}</div>
+            </div>
+            <div className="price-tile">
+              <div><small>Cash price, fees included</small><strong className="num">{money(cash)}</strong><span className="num">{money(withTax(cash))} with {site.taxLabel}. Licensing extra.</span></div>
+              {car.finance_price && <div><small>With dealer&rsquo;s loan only</small><strong className="num">{money(car.finance_price)}</strong><span className="num">{car.finance_apr !== null ? `${Number(car.finance_apr).toFixed(2)}% APR` : 'APR not listed'}{car.finance_term ? ` · ${car.finance_term} months` : ' · loan length not listed'}, plus tax</span></div>}
               <a className="btn" href="#visit">Ask to see it</a>
             </div>
-          </Gallery>
-        </div>
+          </div>
+        </Gallery>
         <div className="wrap two" style={{ paddingBlock: 52 }}>
           <div>
             {car.finance_price && car.finance_apr !== null && car.finance_term !== null && <PayCompare cash={cash} finance={car.finance_price} apr0={Number(car.finance_apr)} term0={car.finance_term} />}
