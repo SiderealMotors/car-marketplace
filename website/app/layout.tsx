@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   openGraph: { siteName: site.name, type: 'website' },
   robots: connected && process.env.NODE_ENV === 'production' && process.env.VERCEL_ENV !== 'preview' ? undefined : { index: false, follow: false },
 };
-export const viewport: Viewport = { themeColor: '#08090A' };
+export const viewport: Viewport = { themeColor: '#F7FAFB' };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
